@@ -117,13 +117,18 @@ namespace WorldboxAccessories
             root.transform.SetAsLastSibling();
 
             Image bg = root.AddComponent<Image>();
-            Sprite windowSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
+            Sprite windowSprite = AccessoryUiCore.FindWindowBackgroundSprite(window);
             if (windowSprite != null)
             {
                 bg.sprite = windowSprite;
+                bg.type = Image.Type.Sliced;
+                bg.color = Color.white;
+            }
+            else
+            {
+                bg.color = new Color(0.16f, 0.17f, 0.22f, 1f);
             }
 
-            bg.color = new Color(0.16f, 0.17f, 0.22f, 1f);
             bg.raycastTarget = true;
 
             VerticalLayoutGroup rootLayout = root.AddComponent<VerticalLayoutGroup>();

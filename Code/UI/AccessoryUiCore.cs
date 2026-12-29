@@ -172,5 +172,54 @@ namespace WorldboxAccessories
                 Object.Destroy(parent.GetChild(i).gameObject);
             }
         }
+
+        private static Sprite _windowBackgroundSprite;
+        private static bool _windowBackgroundResolved;
+
+        /// <summary>从原版人物窗口的 Background 节点提取背景贴图（供编辑器浮窗复用原版背景）。</summary>
+        internal static Sprite FindWindowBackgroundSprite(UnitWindow window)
+        {
+            if (_windowBackgroundResolved)
+            {
+                return _windowBackgroundSprite;
+            }
+
+            if (window == null)
+            {
+                return null;
+            }
+
+            Transform background = window.transform.Find("Background");
+            if (background != null)
+            {
+                Image[] images = background.GetComponentsInChildren<Image>(true);
+                for (int i = 0; i < images.Length; i++)
+                {
+                    Image img = images[i];
+                    if (img != null && img.sprite != null && img.rectTransform.rect.width > 60f)
+                    {
+                        _windowBackgroundSprite = img.sprite;
+                        _windowBackgroundResolved = true;
+                        return _windowBackgroundSprite;
+                    }
+                }
+            }
+
+            Image[] allImages = window.GetComponentsInChildren<Image>(true);
+            for (int i = 0; i < allImages.Length; i++)
+            {
+                Image img = allImages[i];
+                if (img != null && img.sprite != null && img.rectTransform != null && img.rectTransform.rect.width > 120f)
+                {
+                    _windowBackgroundSprite = img.sprite;
+                    _windowBackgroundResolved = true;
+                    return _windowBackgroundSprite;
+                }
+            }
+
+            _windowBackgroundResolved = true;
+            _windowBackgroundSprite = GetVanillaSprite(SPRITE_WINDOW_BG);
+            return _windowBackgroundSprite;
+        }
     }
 }

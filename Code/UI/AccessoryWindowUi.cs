@@ -56,6 +56,7 @@ namespace WorldboxAccessories
 
         private AccessorySlotCell _dragging;
         private GameObject _editButtonGo;
+        private LocalizedText _toggleSideLabel;
 
         private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
 
@@ -138,7 +139,7 @@ namespace WorldboxAccessories
 
                 ui = root.AddComponent<AccessoryWindowUi>();
                 ui.window = window;
-                ui.EnsureEditButton();
+                ui.EnsureSideButtons();
 
                 int windowId = window.GetInstanceID();
                 if (_loggedWindows.Add(windowId))
@@ -218,29 +219,69 @@ namespace WorldboxAccessories
             return path;
         }
 
-        /// <summary>在人物窗口左侧放置饰品编辑器入口按钮，避免遮挡标题文字。</summary>
-        private void EnsureEditButton()
+        /// <summary>在人物窗口左侧放置编辑入口（正方形按钮）与其下方的模式切换按钮，避免遮挡标题文字。</summary>
+        private void EnsureSideButtons()
         {
-            if (_editButtonGo != null || window == null)
+            if (window == null)
             {
                 return;
             }
 
-            Button edit = AccessoryUiCore.CreateButton(window.transform, "AccessoryEditorButton", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            if (_editButtonGo == null)
             {
-                if (window != null && window.actor != null)
+                Button edit = AccessoryUiCore.CreateButton(window.transform, "AccessoryEditorButton", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 9, () =>
                 {
-                    ActorAccessoryEditor.Toggle(window.actor, window.transform);
-                }
-            });
-            _editButtonGo = edit.gameObject;
-            RectTransform rect = edit.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0f, 0.5f);
-            rect.anchorMax = new Vector2(0f, 0.5f);
-            rect.pivot = new Vector2(1f, 0.5f);
-            rect.anchoredPosition = new Vector2(-10f, 0f);
-            rect.sizeDelta = new Vector2(56f, 26f);
-            edit.transform.SetAsLastSibling();
+                    if (window != null && window.actor != null)
+                    {
+                        ActorAccessoryEditor.Toggle(window.actor, window.transform);
+                    }
+                });
+                _editButtonGo = edit.gameObject;
+                RectTransform rect = edit.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0f, 0.5f);
+                rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(1f, 0.5f);
+                rect.anchoredPosition = new Vector2(-10f, 18f);
+                rect.sizeDelta = new Vector2(32f, 32f);
+                edit.transform.SetAsLastSibling();
+            }
+
+            if (_toggleSideLabel == null)
+            {
+                string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
+                Button toggle = AccessoryUiCore.CreateButton(window.transform, "AccessoryModeButton", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
+                {
+                    ShowAllSlots = !ShowAllSlots;
+                    Refresh();
+                    if (window != null)
+                    {
+                        AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
+                        if (ui != null)
+                        {
+                            ui.Refresh();
+                        }
+                    }
+                });
+                RectTransform rect = toggle.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0f, 0.5f);
+                rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(1f, 0.5f);
+                rect.anchoredPosition = new Vector2(-10f, -16f);
+                rect.sizeDelta = new Vector2(84f, 24f);
+                toggle.transform.SetAsLastSibling();
+                _toggleSideLabel = toggle.GetComponentInChildren<LocalizedText>(true);
+                TipButton tip = toggle.gameObject.AddComponent<TipButton>();
+                tip.textOnClick = "accessory.window.toggle_tooltip";
+            }
+        }
+
+        private void RefreshSideToggleLabel()
+        {
+            if (_toggleSideLabel != null)
+            {
+                string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
+                _toggleSideLabel.setKeyAndUpdate(modeKey);
+            }
         }
 
         internal void Refresh()
@@ -258,6 +299,8 @@ namespace WorldboxAccessories
             }
 
             AccessoryUiCore.ClearChildren(transform);
+            EnsureSideButtons();
+            RefreshSideToggleLabel();
 
             // 按种类汇总槽位（种类按 order 升序、同 order 按注册顺序）
             List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
@@ -380,36 +423,27 @@ namespace WorldboxAccessories
                 return;
             }
 
-            GameObject grid = AccessoryUiCore.CreateUIObject("AccessoryGrid", transform);
-            RectTransform gridRect = grid.GetComponent<RectTransform>();
-            gridRect.anchorMin = new Vector2(0f, 1f);
-            gridRect.anchorMax = new Vector2(1f, 1f);
-            gridRect.pivot = new Vector2(0.5f, 1f);
-            gridRect.anchoredPosition = new Vector2(0f, -26f);
-            gridRect.sizeDelta = new Vector2(0f, 38f);
-            HorizontalLayoutGroup layout = grid.AddComponent<HorizontalLayoutGroup>();
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 4f;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.padding = new RectOffset(4, 4, 0, 0);
-
+            float x = 4f;
             for (int i = 0; i < entries.Count; i++)
             {
                 if (i > 0)
                 {
                     // 相邻槽位之间的分隔栏（原版 UI 组件，不新增贴图）
-                    GameObject separator = AccessoryUiCore.CreateUIObject("Separator", grid.transform);
-                    AccessoryUiCore.SetLayoutElement(separator, 4f, 28f);
-                    separator.GetComponent<RectTransform>().sizeDelta = new Vector2(4f, 28f);
+                    GameObject separator = AccessoryUiCore.CreateUIObject("Separator", transform);
+                    RectTransform sepRect = separator.GetComponent<RectTransform>();
+                    sepRect.anchorMin = new Vector2(0f, 1f);
+                    sepRect.anchorMax = new Vector2(0f, 1f);
+                    sepRect.pivot = new Vector2(0f, 1f);
+                    sepRect.anchoredPosition = new Vector2(x, -30f);
+                    sepRect.sizeDelta = new Vector2(4f, 28f);
                     Image sepImage = separator.AddComponent<Image>();
                     sepImage.color = new Color(1f, 1f, 1f, 0.25f);
                     sepImage.raycastTarget = false;
+                    x += 4f + 4f;
                 }
 
-                CreateCell(grid.transform, entries[i]);
+                CreateCell(transform, entries[i], x);
+                x += 36f + 4f;
             }
         }
 
@@ -424,33 +458,25 @@ namespace WorldboxAccessories
             titleRect.anchoredPosition = new Vector2(0f, 0f);
             titleRect.sizeDelta = new Vector2(0f, 22f);
 
-            // 模式切换按钮：左对齐，避免与居中标题重叠；编辑入口位于人物窗口左侧
-            string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
-            Button toggle = AccessoryUiCore.CreateButton(transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
-            {
-                ShowAllSlots = !ShowAllSlots;
-                Refresh();
-            });
-            RectTransform toggleRect = toggle.GetComponent<RectTransform>();
-            toggleRect.anchorMin = new Vector2(0f, 1f);
-            toggleRect.anchorMax = new Vector2(0f, 1f);
-            toggleRect.pivot = new Vector2(0f, 1f);
-            toggleRect.anchoredPosition = new Vector2(4f, 0f);
-            toggleRect.sizeDelta = new Vector2(84f, 22f);
-            TipButton toggleTip = toggle.gameObject.AddComponent<TipButton>();
-            toggleTip.textOnClick = "accessory.window.toggle_tooltip";
-
-            EnsureEditButton();
+            EnsureSideButtons();
+            RefreshSideToggleLabel();
         }
 
-        private void CreateCell(Transform parent, SlotEntry entry)
+        private void CreateCell(Transform parent, SlotEntry entry, float x)
         {
             GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + entry.slot, parent);
-            AccessoryUiCore.SetLayoutElement(cellGo, 36f, 36f);
-            cellGo.GetComponent<RectTransform>().sizeDelta = new Vector2(36f, 36f);
+            RectTransform cellRect = cellGo.GetComponent<RectTransform>();
+            cellRect.anchorMin = new Vector2(0f, 1f);
+            cellRect.anchorMax = new Vector2(0f, 1f);
+            cellRect.pivot = new Vector2(0f, 1f);
+            cellRect.anchoredPosition = new Vector2(x, -27f);
+            cellRect.sizeDelta = new Vector2(36f, 36f);
 
             AccessoryAsset asset = entry.accessory != null ? entry.accessory.asset : null;
-            Color bgColor = new Color(0.22f, 0.24f, 0.30f, 1f);
+            // 与编辑器饰品按钮一致的贴图与着色
+            Color bgColor = entry.accessory != null
+                ? new Color(1f, 0.86f, 0.45f, 1f)
+                : new Color(0.55f, 0.58f, 0.66f, 1f);
             Image bg = cellGo.AddComponent<Image>();
             Sprite customBg = null;
             if (asset != null)
