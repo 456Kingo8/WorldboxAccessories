@@ -317,4 +317,19 @@ namespace WorldboxAccessories
             AccessoryDropService.ClearAllDrops();
         }
     }
+
+
+    /// <summary>生物窗口打开时在装备栏下方构建饰品栏位区块。</summary>
+    [HarmonyPatch(typeof(UnitWindow), nameof(UnitWindow.OnEnable))]
+    internal static class UnitWindowOnEnablePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(UnitWindow __instance)
+        {
+            if (__instance != null)
+            {
+                AccessoryWindowUi.AttachOrRefresh(__instance);
+            }
+        }
+    }
 }

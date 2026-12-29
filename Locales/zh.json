@@ -5,5 +5,6 @@
     "accessory.window.title": "饰品",
     "accessory.window.show_all": "全部栏位",
     "accessory.window.show_equipped": "仅已佩戴",
-    "accessory.window.toggle_tooltip": "切换显示所有栏位 / 仅已佩戴"
+    "accessory.window.toggle_tooltip": "切换显示所有栏位 / 仅已佩戴",
+    "accessory.editor.open": "编辑"
 }

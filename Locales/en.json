@@ -5,5 +5,6 @@
     "accessory.window.title": "Accessories",
     "accessory.window.show_all": "All Slots",
     "accessory.window.show_equipped": "Equipped Only",
-    "accessory.window.toggle_tooltip": "Toggle between all slots and equipped only"
+    "accessory.window.toggle_tooltip": "Toggle between all slots and equipped only",
+    "accessory.editor.open": "Edit"
 }

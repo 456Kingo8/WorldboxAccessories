@@ -509,6 +509,8 @@ namespace WorldboxAccessories
                     Save(actor);
                 }
             }
+
+            AccessoryUi.RefreshEditorsRebuild();
         }
 
         private static bool SealActiveWithMissingDefinitions(AccessoryComponent comp)

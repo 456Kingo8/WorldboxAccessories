@@ -1,0 +1,434 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace WorldboxAccessories
+{
+    /// <summary>饰品槽位格子（支持拖拽排序）。</summary>
+    public class AccessorySlotCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
+    {
+        internal AccessoryWindowUi owner;
+        internal string typeId;
+        internal int slot;
+        internal Accessory accessory;
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (owner == null || accessory == null)
+            {
+                return;
+            }
+
+            owner.BeginDrag(this);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            // 拖拽过程无需额外视觉
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (owner != null)
+            {
+                owner.CancelDrag();
+            }
+        }
+
+        public void OnDrop(PointerEventData eventData)
+        {
+            if (owner != null)
+            {
+                owner.DropOn(this);
+            }
+        }
+    }
+
+    /// <summary>生物窗口饰品栏位区块：位于原版装备栏下方。</summary>
+    public class AccessoryWindowUi : MonoBehaviour
+    {
+        /// <summary>运行期全局显示模式：true = 所有栏位（默认），false = 仅已佩戴。</summary>
+        internal static bool ShowAllSlots = true;
+
+        internal UnitWindow window;
+        private int _builtSignature;
+
+        private AccessorySlotCell _dragging;
+
+        internal static void AttachOrRefresh(UnitWindow window)
+        {
+            if (window == null || window.actor == null)
+            {
+                return;
+            }
+
+            AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
+            if (ui == null)
+            {
+                UnitEquipmentContainer equipment = window.GetComponentInChildren<UnitEquipmentContainer>(true);
+                Transform anchorParent = equipment != null ? equipment.transform.parent : window.transform;
+                GameObject root = AccessoryUiCore.CreateUIObject("AccessorySection", anchorParent);
+                if (equipment != null)
+                {
+                    root.transform.SetSiblingIndex(equipment.transform.GetSiblingIndex() + 1);
+                }
+
+                ui = root.AddComponent<AccessoryWindowUi>();
+                ui.window = window;
+            }
+
+            ui.Refresh();
+        }
+
+        internal void Refresh()
+        {
+            if (this == null || window == null)
+            {
+                return;
+            }
+
+            Actor actor = window.actor;
+            if (actor == null)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+
+            AccessoryUiCore.ClearChildren(transform);
+
+            // 按种类汇总槽位（种类按 order 升序、同 order 按注册顺序）
+            List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
+            IReadOnlyList<AccessoryTypeAsset> allTypes = AccessoryTypeAssetLibrary.instance.getAll();
+            for (int i = 0; i < allTypes.Count; i++)
+            {
+                types.Add(allTypes[i]);
+            }
+
+            List<int> originalIndex = new List<int>();
+            for (int i = 0; i < types.Count; i++)
+            {
+                originalIndex.Add(i);
+            }
+
+            originalIndex.Sort((a, b) =>
+            {
+                int byOrder = types[a].order.CompareTo(types[b].order);
+                return byOrder != 0 ? byOrder : a.CompareTo(b);
+            });
+
+            List<SlotEntry> entries = new List<SlotEntry>();
+            for (int t = 0; t < originalIndex.Count; t++)
+            {
+                AccessoryTypeAsset typeAsset = types[originalIndex[t]];
+                int maxSlots = actor.getAccessoryMaxSlots(typeAsset.id);
+                IReadOnlyList<Accessory> worn = actor.getAccessories(typeAsset.id);
+
+                Dictionary<int, Accessory> wornBySlot = new Dictionary<int, Accessory>();
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    wornBySlot[worn[i].slot] = worn[i];
+                }
+
+                if (ShowAllSlots)
+                {
+                    for (int slot = 0; slot < maxSlots; slot++)
+                    {
+                        wornBySlot.TryGetValue(slot, out Accessory acc);
+                        entries.Add(new SlotEntry { typeId = typeAsset.id, slot = slot, accessory = acc, typeAsset = typeAsset });
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < worn.Count; i++)
+                    {
+                        entries.Add(new SlotEntry { typeId = typeAsset.id, slot = worn[i].slot, accessory = worn[i], typeAsset = typeAsset });
+                    }
+                }
+
+                // 超限槽位：因槽位收缩保留的已佩戴实例仍渲染
+                List<Accessory> overLimit = new List<Accessory>();
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    if (worn[i].slot >= maxSlots)
+                    {
+                        overLimit.Add(worn[i]);
+                    }
+                }
+
+                overLimit.Sort((a, b) => a.slot.CompareTo(b.slot));
+                for (int i = 0; i < overLimit.Count; i++)
+                {
+                    bool already = false;
+                    if (!ShowAllSlots)
+                    {
+                        already = true; // 已佩戴模式只包含一次
+                    }
+
+                    if (!already)
+                    {
+                        entries.Add(new SlotEntry { typeId = typeAsset.id, slot = overLimit[i].slot, accessory = overLimit[i], typeAsset = typeAsset });
+                    }
+                }
+            }
+
+            bool anyContent = entries.Count > 0;
+            bool allSlotsEmpty = true;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].accessory != null)
+                {
+                    allSlotsEmpty = false;
+                    break;
+                }
+            }
+
+            if (!ShowAllSlots && allSlotsEmpty)
+            {
+                // 仅已佩戴且无饰品：保留标题与切换按钮，隐藏格子区
+                gameObject.SetActive(true);
+                BuildHeader(actor);
+                return;
+            }
+
+            if (!anyContent)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+
+            gameObject.SetActive(true);
+
+            RectTransform rootRect = transform as RectTransform;
+            if (rootRect != null)
+            {
+                rootRect.sizeDelta = new Vector2(200f, 76f);
+            }
+
+            VerticalLayoutGroup vertical = gameObject.GetComponent<VerticalLayoutGroup>();
+            if (vertical == null)
+            {
+                vertical = gameObject.AddComponent<VerticalLayoutGroup>();
+            }
+
+            vertical.childControlWidth = false;
+            vertical.childControlHeight = false;
+            vertical.childForceExpandWidth = false;
+            vertical.childForceExpandHeight = false;
+            vertical.spacing = 4f;
+
+            ContentSizeFitter fitter = gameObject.GetComponent<ContentSizeFitter>();
+            if (fitter == null)
+            {
+                fitter = gameObject.AddComponent<ContentSizeFitter>();
+            }
+
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            BuildHeader(actor);
+
+            if (entries.Count == 0)
+            {
+                return;
+            }
+
+            GameObject grid = AccessoryUiCore.CreateUIObject("AccessoryGrid", transform);
+            AccessoryUiCore.SetLayoutElement(grid, 190f, 40f);
+            HorizontalLayoutGroup layout = grid.AddComponent<HorizontalLayoutGroup>();
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 4f;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (i > 0)
+                {
+                    // 相邻槽位之间的分隔栏（原版 UI 组件，不新增贴图）
+                    GameObject separator = AccessoryUiCore.CreateUIObject("Separator", grid.transform);
+                    AccessoryUiCore.SetLayoutElement(separator, 4f, 28f);
+                    Image sepImage = separator.AddComponent<Image>();
+                    sepImage.color = new Color(1f, 1f, 1f, 0.25f);
+                    sepImage.raycastTarget = false;
+                }
+
+                CreateCell(grid.transform, entries[i]);
+            }
+        }
+
+        private void BuildHeader(Actor actor)
+        {
+            GameObject header = AccessoryUiCore.CreateUIObject("AccessoryHeader", transform);
+            AccessoryUiCore.SetLayoutElement(header, 190f, 22f);
+            HorizontalLayoutGroup layout = header.AddComponent<HorizontalLayoutGroup>();
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 4f;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+
+            LocalizedText title = AccessoryUiCore.CreateText(header.transform, "Title", "accessory.window.title", 14, TextAnchor.MiddleLeft, Color.white);
+            AccessoryUiCore.SetLayoutElement(title.gameObject, 70f, 22f);
+
+            string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
+            Button toggle = AccessoryUiCore.CreateButton(header.transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            {
+                ShowAllSlots = !ShowAllSlots;
+                Refresh();
+            });
+            AccessoryUiCore.SetLayoutElement(toggle.gameObject, 76f, 22f);
+            TipButton toggleTip = toggle.gameObject.AddComponent<TipButton>();
+            toggleTip.textOnClick = "accessory.window.toggle_tooltip";
+
+            Button edit = AccessoryUiCore.CreateButton(header.transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            {
+                ActorAccessoryEditor.Show(actor, window != null ? window.transform : transform);
+            });
+            AccessoryUiCore.SetLayoutElement(edit.gameObject, 40f, 22f);
+        }
+
+        private void CreateCell(Transform parent, SlotEntry entry)
+        {
+            GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + entry.slot, parent);
+            AccessoryUiCore.SetLayoutElement(cellGo, 36f, 36f);
+
+            AccessoryAsset asset = entry.accessory != null ? entry.accessory.asset : null;
+            Color bgColor = new Color(0.22f, 0.24f, 0.30f, 1f);
+            Image bg = cellGo.AddComponent<Image>();
+            Sprite customBg = null;
+            if (asset != null)
+            {
+                customBg = AccessoryUiCore.GetCustomSprite(asset.path_background);
+            }
+
+            if (customBg == null && entry.typeAsset != null)
+            {
+                customBg = AccessoryUiCore.GetCustomSprite(entry.typeAsset.path_slot_background);
+            }
+
+            if (customBg != null)
+            {
+                bg.sprite = customBg;
+                bg.color = Color.white;
+            }
+            else
+            {
+                Sprite vanilla = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
+                if (vanilla != null)
+                {
+                    bg.sprite = vanilla;
+                }
+
+                bg.color = bgColor;
+            }
+
+            bg.raycastTarget = true;
+
+            if (asset != null && !string.IsNullOrEmpty(asset.path_icon))
+            {
+                Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
+                if (iconSprite != null)
+                {
+                    GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", cellGo.transform);
+                    RectTransform iconRect = iconGo.GetComponent<RectTransform>();
+                    iconRect.anchorMin = Vector2.zero;
+                    iconRect.anchorMax = Vector2.one;
+                    iconRect.offsetMin = new Vector2(4f, 4f);
+                    iconRect.offsetMax = new Vector2(-4f, -4f);
+                    Image icon = iconGo.AddComponent<Image>();
+                    icon.sprite = iconSprite;
+                    icon.raycastTarget = false;
+                    icon.preserveAspect = true;
+                }
+            }
+
+            TipButton tip = cellGo.AddComponent<TipButton>();
+            if (asset != null)
+            {
+                tip.textOnClick = asset.name;
+                tip.textOnClickDescription = asset.description;
+                string extra = (entry.typeAsset != null ? entry.typeAsset.name : entry.typeId) + " / " + asset.rarity;
+                if (entry.accessory != null && !entry.accessory.is_infinite_durability)
+                {
+                    extra += " / " + entry.accessory.durability + "/" + entry.accessory.max_durability;
+                }
+
+                tip.text_description_2 = extra;
+            }
+            else if (entry.typeAsset != null)
+            {
+                tip.textOnClick = entry.typeAsset.name;
+                tip.textOnClickDescription = entry.typeAsset.id + " #" + entry.slot;
+            }
+
+            AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
+            cell.owner = this;
+            cell.typeId = entry.typeId;
+            cell.slot = entry.slot;
+            cell.accessory = entry.accessory;
+        }
+
+        // ---------- 拖拽排序 ----------
+
+        internal void BeginDrag(AccessorySlotCell cell)
+        {
+            _dragging = cell;
+        }
+
+        internal void DropOn(AccessorySlotCell target)
+        {
+            AccessorySlotCell source = _dragging;
+            _dragging = null;
+            if (source == null || target == null || source.accessory == null)
+            {
+                return;
+            }
+
+            Actor actor = window != null ? window.actor : null;
+            if (actor == null)
+            {
+                return;
+            }
+
+            if (source.typeId != target.typeId)
+            {
+                Refresh();
+                return;
+            }
+
+            if (target.accessory == null)
+            {
+                actor.moveAccessoryToSlot(source.accessory, target.slot);
+            }
+            else if (!ReferenceEquals(source, target))
+            {
+                actor.swapAccessorySlots(source.typeId, source.slot, target.slot);
+            }
+
+            _builtSignature++;
+            Refresh();
+        }
+
+        internal void CancelDrag()
+        {
+            if (_dragging == null)
+            {
+                return;
+            }
+
+            _dragging = null;
+            Refresh();
+        }
+
+        private struct SlotEntry
+        {
+            internal string typeId;
+            internal int slot;
+            internal Accessory accessory;
+            internal AccessoryTypeAsset typeAsset;
+        }
+    }
+}

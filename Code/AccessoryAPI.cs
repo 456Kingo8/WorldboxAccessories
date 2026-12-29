@@ -158,6 +158,7 @@ namespace WorldboxAccessories
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor, true);
             comp.SetBonus(typeId, sourceKey, delta);
             AccessoryPersistence.Save(actor);
+            AccessoryUi.RefreshAll();
         }
 
         public static void removeSlotBonus(Actor actor, string typeId, string sourceKey)
@@ -172,6 +173,7 @@ namespace WorldboxAccessories
             {
                 comp.SetBonus(typeId, sourceKey, 0);
                 AccessoryPersistence.Save(actor);
+                AccessoryUi.RefreshAll();
             }
         }
 
@@ -212,6 +214,7 @@ namespace WorldboxAccessories
         internal static void RaiseEquipped(Accessory accessory)
         {
             Action<Accessory> handlers = OnAccessoryEquipped;
+            try { AccessoryUi.RefreshAll(); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
             if (handlers == null)
             {
                 return;
@@ -234,6 +237,7 @@ namespace WorldboxAccessories
         internal static void RaiseUnequipped(Accessory accessory)
         {
             Action<Accessory> handlers = OnAccessoryUnequipped;
+            try { AccessoryUi.RefreshAll(); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
             if (handlers == null)
             {
                 return;
