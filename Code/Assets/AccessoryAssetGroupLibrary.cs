@@ -75,7 +75,9 @@ namespace WorldboxAccessories
                 pAsset.path_icon = "";
             }
 
-            return base.add(pAsset);
+            AccessoryAssetGroup result = base.add(pAsset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
+            return result;
         }
 
         public new AccessoryAssetGroup get(string id)
@@ -157,6 +159,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
             return true;
         }
 

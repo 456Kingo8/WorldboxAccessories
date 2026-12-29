@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace WorldboxAccessories
@@ -31,7 +32,9 @@ namespace WorldboxAccessories
         /// <summary>第三方附加的字符串键值数据；随存档保存。</summary>
         public IDictionary<string, string> custom_data { get; private set; }
 
-        // 耐久逻辑（归零回调与默认移除）在后续阶段接入评分系统时完善
+        internal double special_last_time;
+        internal bool death_action_fired;
+
         private int _durability;
 
         internal Accessory(AccessoryAsset pAsset, long pUid, Actor pWearer, int pSlot)
@@ -43,6 +46,7 @@ namespace WorldboxAccessories
             is_equipped = true;
             custom_data = new Dictionary<string, string>();
             _durability = is_infinite_durability ? -1 : max_durability;
+            special_last_time = World.world != null ? World.world.getCurWorldTime() : 0d;
         }
 
         /// <summary>最大耐久；无限耐久时为 -1。</summary>
@@ -58,8 +62,9 @@ namespace WorldboxAccessories
         }
 
         /// <summary>
-        /// 当前耐久。有限耐久时夹紧到 [0, max_durability]，无限耐久时恒为 -1。
-        /// 耐久归零回调与默认移除将在后续阶段接入。
+        /// 当前耐久。有限耐久时夹紧到 [0, max_durability]；无限耐久恒为 -1，写入无效并告警。
+        /// 有限耐久由 &gt; 0 变为 0 时触发 action_durability_zero（每次归零触发一次，恢复后重新武装）；
+        /// 回调为 null 或抛异常时执行默认行为：移除该饰品。
         /// </summary>
         public int durability
         {
@@ -74,9 +79,43 @@ namespace WorldboxAccessories
 
                 int max = max_durability;
                 int clamped = value < 0 ? 0 : (value > max ? max : value);
+                int previous = _durability;
                 _durability = clamped;
+
+                if (previous > 0 && clamped == 0)
+                {
+                    OnDurabilityZero();
+                }
             }
         }
 
+        private void OnDurabilityZero()
+        {
+            AccessoryDurabilityZeroAction action = asset != null ? asset.action_durability_zero : null;
+            if (action != null)
+            {
+                try
+                {
+                    action(this, wearer);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    ModLog.Error("action_durability_zero failed (asset=" + asset.id + ", uid=" + uid + "): " + e);
+                }
+            }
+
+            // 默认行为（或回调异常回退）：移除该饰品
+            if (wearer != null)
+            {
+                wearer.removeAccessory(this);
+            }
+        }
+
+        /// <summary>卸下该饰品。</summary>
+        public bool unequip()
+        {
+            return wearer != null && wearer.removeAccessory(this);
+        }
     }
 }

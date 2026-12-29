@@ -86,7 +86,9 @@ namespace WorldboxAccessories
                 return null;
             }
 
-            return base.add(pAsset);
+            AccessoryAsset result = base.add(pAsset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
+            return result;
         }
 
         private static bool NormalizeNumbers(AccessoryAsset pAsset)
@@ -224,6 +226,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
             return true;
         }
     }

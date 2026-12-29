@@ -159,31 +159,31 @@ WorldboxAccessories/
 
 ### 3. 运行期实例与槽位
 
-- [ ] `Accessory` 实例字段：`asset` / `uid` / `wearer` / `type_id` / `slot` / `is_equipped` / `durability` / `max_durability` / `is_infinite_durability` / `custom_data` / `unequip()`
-- [ ] `uid` 单调递增分配，世界级计数器随存档保存、读档不复用
-- [ ] `AccessoryComponent` 首次佩戴延迟创建：`slots` / `bonus_slots` / 周期计时器 / 分发缓存
-- [ ] 槽位上限：`max(0, default_slots + Σ bonus_slots)`
-- [ ] 自动选最小空槽 / 指定槽位 / 槽位收缩超限保留 / 扩容立即生效
-- [ ] 佩戴校验顺序与 `AccessoryEquipResult` 枚举（`Success` / `InvalidAsset` / `InvalidActor` / `InvalidType` / `CannotWear` / `SlotOutOfRange` / `SlotOccupied` / `NoFreeSlot`）
-- [ ] 佩戴流程：分配 uid → 占槽 → 计时器 → `action_on_equip` → `OnAccessoryEquipped`
-- [ ] 卸下流程：标记 → `action_on_unequip` → 移除槽位/计时器 → `OnAccessoryUnequipped` → `wearer = null`
-- [ ] 死亡生物不可佩戴、允许卸下；同定义允许重复佩戴
-- [ ] 槽位加成 API：`addSlotBonus` / `removeSlotBonus` / `getSlotBonus` / `getSlotBonusTotal`（`sourceKey` 幂等覆盖、可为负）
-- [ ] 槽位调整：`moveAccessoryToSlot` / `swapAccessorySlots`（同种类、超限槽规则、不改 uid/耐久、不触发回调、持久化）
+- [x] `Accessory` 实例字段：`asset` / `uid` / `wearer` / `type_id` / `slot` / `is_equipped` / `durability` / `max_durability` / `is_infinite_durability` / `custom_data` / `unequip()`
+- [x] `uid` 单调递增分配（世界级计数器随存档保存、读档不复用随持久化阶段接入）
+- [x] `AccessoryComponent` 首次佩戴延迟创建：`slots` / `bonus_slots` / 周期计时器 / 分发缓存
+- [x] 槽位上限：`max(0, default_slots + Σ bonus_slots)`
+- [x] 自动选最小空槽 / 指定槽位 / 槽位收缩超限保留 / 扩容立即生效
+- [x] 佩戴校验顺序与 `AccessoryEquipResult` 枚举（`Success` / `InvalidAsset` / `InvalidActor` / `InvalidType` / `CannotWear` / `SlotOutOfRange` / `SlotOccupied` / `NoFreeSlot`）
+- [x] 佩戴流程：分配 uid → 占槽 → 计时器 → `action_on_equip` → `OnAccessoryEquipped`
+- [x] 卸下流程：标记 → `action_on_unequip` → 移除槽位/计时器 → `OnAccessoryUnequipped` → `wearer = null`
+- [x] 死亡生物不可佩戴、允许卸下；同定义允许重复佩戴
+- [x] 槽位加成 API：`addSlotBonus` / `removeSlotBonus` / `getSlotBonus` / `getSlotBonusTotal`（`sourceKey` 幂等覆盖、可为负）
+- [x] 槽位调整：`moveAccessoryToSlot` / `swapAccessorySlots`（同种类、超限槽规则、不改 uid/耐久、不触发回调、持久化）
 
 ### 4. 事件分发与生命周期
 
-- [ ] Harmony 挂接攻击、受击、回血、死亡前、死亡、升级、击杀调用点，与原版 trait 同时机且不改变其返回值
-- [ ] 可拦截事件按 `uid` 升序短路；后置事件全部依次调用
-- [ ] `action_before_death`：最低优先级（`Priority.Low` / `Last`）、仅真正将死时调用；返回 `false` 取消死亡（存活、血量至少 1）、短路、跳过 `action_death`；无内置冷却
-- [ ] `action_heal`：`ref pHealAmount` 修改按调用顺序生效；返回 `false` 取消本次回血
-- [ ] `action_on_level_up` / `action_on_kill`：默认 `return true`、不短路、不撤销、异常隔离
-- [ ] 周期效果：游戏时间计时、`interval <= 0` 禁用、`chance` 概率、使用 `Randy`
-- [ ] 耐久归零：`> 0 → 0` 触发一次、`0 → 0` 不重复、恢复后重新武装；`null` 默认移除；异常回退移除
-- [ ] 异常隔离：记录事件名/饰品 id/uid/生物 id，按放行继续
-- [ ] 分发快照与重入语义（中途卸下不再接收、新增不接收本次）
-- [ ] 分发缓存随佩戴/卸下/资产注册移除/封存恢复失效重建
-- [ ] 死亡清理：`action_death` 一次死亡一次；生物移除/世界清空释放组件
+- [x] Harmony 挂接攻击、受击、回血、死亡前、死亡、升级、击杀调用点，与原版 trait 同时机且不改变其返回值
+- [x] 可拦截事件按 `uid` 升序短路；后置事件全部依次调用
+- [x] `action_before_death`：最低优先级（`Priority.Low` / `Last`）、仅真正将死时调用；返回 `false` 取消死亡（存活、血量至少 1）、短路、跳过 `action_death`；无内置冷却
+- [x] `action_heal`：`ref pHealAmount` 修改按调用顺序生效；返回 `false` 取消本次回血
+- [x] `action_on_level_up` / `action_on_kill`：默认 `return true`、不短路、不撤销、异常隔离
+- [x] 周期效果：游戏时间计时、`interval <= 0` 禁用、`chance` 概率、使用 `Randy`
+- [x] 耐久归零：`> 0 → 0` 触发一次、`0 → 0` 不重复、恢复后重新武装；`null` 默认移除；异常回退移除
+- [x] 异常隔离：记录事件名/饰品 id/uid/生物 id，按放行继续
+- [x] 分发快照与重入语义（中途卸下不再接收、新增不接收本次）
+- [x] 分发缓存随佩戴/卸下/资产注册移除失效重建（封存恢复的联动随持久化阶段接入）
+- [x] 死亡清理：`action_death` 一次死亡一次；生物 `Dispose` 释放组件（世界清空依赖弱引用表随生物释放）
 
 ### 5. 属性、耐久、掉落与配方
 

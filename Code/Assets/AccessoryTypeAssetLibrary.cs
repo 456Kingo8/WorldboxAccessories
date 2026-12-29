@@ -65,7 +65,9 @@ namespace WorldboxAccessories
                 pAsset.path_slot_background = "";
             }
 
-            return base.add(pAsset);
+            AccessoryTypeAsset result = base.add(pAsset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
+            return result;
         }
 
         public new AccessoryTypeAsset get(string id)
@@ -147,6 +149,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            AccessoryRuntime.NotifyDefinitionsChanged();
             return true;
         }
 
