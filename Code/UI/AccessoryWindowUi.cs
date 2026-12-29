@@ -56,6 +56,8 @@ namespace WorldboxAccessories
 
         private AccessorySlotCell _dragging;
 
+        private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
+
         internal static void AttachOrRefresh(UnitWindow window)
         {
             if (window == null || window.actor == null)
@@ -67,18 +69,117 @@ namespace WorldboxAccessories
             if (ui == null)
             {
                 UnitEquipmentContainer equipment = window.GetComponentInChildren<UnitEquipmentContainer>(true);
-                Transform anchorParent = equipment != null ? equipment.transform.parent : window.transform;
-                GameObject root = AccessoryUiCore.CreateUIObject("AccessorySection", anchorParent);
-                if (equipment != null)
+                Transform anchorParent;
+                Transform anchorAfter = null;
+
+                if (equipment != null && equipment.gameObject.activeInHierarchy)
                 {
-                    root.transform.SetSiblingIndex(equipment.transform.GetSiblingIndex() + 1);
+                    // 优先挂在原版装备栏的同一父节点下、装备栏之后
+                    anchorParent = equipment.transform.parent;
+                    anchorAfter = equipment.transform;
+                }
+                else
+                {
+                    // 装备栏不可见（可能位于未选中的页签）时，退回到主信息区的可见容器
+                    Transform mainRows = FindVisibleMainContent(window);
+                    if (mainRows != null)
+                    {
+                        anchorParent = mainRows;
+                        anchorAfter = null;
+                    }
+                    else
+                    {
+                        anchorParent = window.transform;
+                        anchorAfter = null;
+                    }
+                }
+
+                GameObject root = AccessoryUiCore.CreateUIObject("AccessorySection", parent: window.transform);
+                root.transform.SetParent(anchorParent, false);
+                if (anchorAfter != null)
+                {
+                    int index = anchorAfter.GetSiblingIndex() + 1;
+                    root.transform.SetSiblingIndex(Mathf.Min(index, anchorParent.childCount - 1));
+                }
+
+                RectTransform rootRect = root.GetComponent<RectTransform>();
+                rootRect.anchorMin = new Vector2(0f, 0f);
+                rootRect.anchorMax = new Vector2(0f, 1f);
+                rootRect.pivot = new Vector2(0f, 1f);
+                rootRect.sizeDelta = new Vector2(200f, 76f);
+                rootRect.anchoredPosition = Vector2.zero;
+
+                LayoutGroup parentLayout = anchorParent.GetComponent<LayoutGroup>();
+                if (parentLayout == null && anchorAfter != null)
+                {
+                    // 非布局父节点：手动放在装备栏下方，避免与之重叠
+                    RectTransform eqRect = anchorAfter as RectTransform;
+                    if (eqRect != null)
+                    {
+                        rootRect.anchorMin = eqRect.anchorMin;
+                        rootRect.anchorMax = eqRect.anchorMax;
+                        rootRect.pivot = new Vector2(eqRect.pivot.x, 1f);
+                        rootRect.sizeDelta = new Vector2(eqRect.rect.width > 10f ? eqRect.rect.width : 200f, 76f);
+                        rootRect.anchoredPosition = new Vector2(eqRect.anchoredPosition.x, eqRect.anchoredPosition.y - eqRect.rect.height - 4f);
+                    }
                 }
 
                 ui = root.AddComponent<AccessoryWindowUi>();
                 ui.window = window;
+
+                int windowId = window.GetInstanceID();
+                if (_loggedWindows.Add(windowId))
+                {
+                    ModLog.Info("accessory UI attached: equipment=" + DescribePath(equipment != null ? equipment.transform : null)
+                        + " active=" + (equipment != null && equipment.gameObject.activeInHierarchy)
+                        + " anchor=" + DescribePath(anchorParent)
+                        + " anchorActive=" + (anchorParent != null && anchorParent.gameObject.activeInHierarchy)
+                        + " parentLayout=" + (parentLayout != null ? parentLayout.GetType().Name : "none")
+                        + " siblings=" + (anchorParent != null ? anchorParent.childCount : 0));
+                }
             }
 
             ui.Refresh();
+        }
+
+        private static Transform FindVisibleMainContent(UnitWindow window)
+        {
+            if (window == null)
+            {
+                return null;
+            }
+
+            StatsWindow stats = window as StatsWindow;
+            if (stats != null && stats._stats_rows_container != null)
+            {
+                Transform t = stats._stats_rows_container.transform;
+                if (t.gameObject.activeInHierarchy)
+                {
+                    return t.parent != null ? t.parent : t;
+                }
+            }
+
+            return null;
+        }
+
+        private static string DescribePath(Transform t)
+        {
+            if (t == null)
+            {
+                return "null";
+            }
+
+            string path = t.name;
+            Transform p = t.parent;
+            int depth = 0;
+            while (p != null && depth < 4)
+            {
+                path = p.name + "/" + path;
+                p = p.parent;
+                depth++;
+            }
+
+            return path;
         }
 
         internal void Refresh()

@@ -199,7 +199,19 @@ namespace WorldboxAccessories
         public static int getAccessoryMaxSlots(this Actor actor, string typeId)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            return comp != null ? comp.GetMaxSlots(typeId) : 0;
+            if (comp != null)
+            {
+                return comp.GetMaxSlots(typeId);
+            }
+
+            // 尚无组件（未佩戴且无槽位加成）时按种类默认槽位数计算
+            AccessoryTypeAsset typeAsset = AccessoryTypeAssetLibrary.instance.get(typeId);
+            if (typeAsset == null || typeAsset.default_slots <= 0)
+            {
+                return 0;
+            }
+
+            return typeAsset.default_slots;
         }
 
         public static int getAccessoryUsedSlots(this Actor actor, string typeId)
@@ -213,7 +225,7 @@ namespace WorldboxAccessories
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
             if (comp == null)
             {
-                return 0;
+                return actor.getAccessoryMaxSlots(typeId);
             }
 
             int free = comp.GetMaxSlots(typeId) - comp.GetUsedSlots(typeId);
