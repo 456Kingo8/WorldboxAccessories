@@ -5,14 +5,31 @@ using UnityEngine.UI;
 
 namespace WorldboxAccessories
 {
-    /// <summary>饰品编辑器：参照 ActorTraitsEditor，按分组展示全部已注册饰品并实时查询注册表。</summary>
+    /// <summary>
+    /// 饰品编辑器：作为生物窗口内容页使用原版 traits_editor 的标题栏/说明样式，
+    /// 按分组实时展示全部已注册饰品并支持点击佩戴/卸下。
+    /// </summary>
     public class ActorAccessoryEditor : MonoBehaviour
     {
         private static readonly List<ActorAccessoryEditor> _open = new List<ActorAccessoryEditor>();
 
         internal Actor actor;
-        private RectTransform _content;
+        private UnitWindow _window;
+        private Transform _itemsRoot;
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
+
+        /// <summary>点击编辑按钮：已打开则关闭，否则打开。</summary>
+        public static void Toggle(Actor actor, Transform parent)
+        {
+            ActorAccessoryEditor existing = Find(actor);
+            if (existing != null)
+            {
+                existing.Close();
+                return;
+            }
+
+            Show(actor, parent);
+        }
 
         /// <summary>打开编辑器；parent 为挂载父节点（通常为当前生物窗口）。</summary>
         public static void Show(Actor actor, Transform parent)
@@ -22,22 +39,26 @@ namespace WorldboxAccessories
                 return;
             }
 
-            for (int i = 0; i < _open.Count; i++)
+            ActorAccessoryEditor existing = Find(actor);
+            if (existing != null)
             {
-                ActorAccessoryEditor existing = _open[i];
-                if (existing != null && existing.actor == actor)
+                if (parent != null && existing._window == null)
                 {
-                    if (parent != null && existing.transform.parent != parent)
-                    {
-                        existing.transform.SetParent(parent, false);
-                    }
-
-                    existing.Rebuild();
-                    return;
+                    existing._window = parent.GetComponentInParent<UnitWindow>();
                 }
+
+                existing.Rebuild();
+                return;
             }
 
-            Transform host = parent;
+            UnitWindow window = ResolveWindow(actor, parent);
+            Transform content = window != null ? window.transform.Find("Background/Scroll View/Viewport/Content") : null;
+            Transform host = content;
+            if (host == null)
+            {
+                host = parent;
+            }
+
             if (host == null)
             {
                 UnitWindow[] windows = Resources.FindObjectsOfTypeAll<UnitWindow>();
@@ -46,6 +67,7 @@ namespace WorldboxAccessories
                     if (windows[i] != null && windows[i].actor == actor)
                     {
                         host = windows[i].transform;
+                        window = windows[i];
                         break;
                     }
                 }
@@ -65,85 +87,124 @@ namespace WorldboxAccessories
                 return;
             }
 
-            GameObject root = AccessoryUiCore.CreateUIObject("ActorAccessoryEditor", host);
+            GameObject root = AccessoryUiCore.CreateUIObject("ActorAccessoryEditorPage", host);
             RectTransform rootRect = root.GetComponent<RectTransform>();
-            rootRect.anchorMin = new Vector2(0.5f, 0.5f);
-            rootRect.anchorMax = new Vector2(0.5f, 0.5f);
-            rootRect.pivot = new Vector2(0.5f, 0.5f);
-            rootRect.sizeDelta = new Vector2(520f, 420f);
+            rootRect.anchorMin = new Vector2(0f, 1f);
+            rootRect.anchorMax = new Vector2(1f, 1f);
+            rootRect.pivot = new Vector2(0.5f, 1f);
             rootRect.anchoredPosition = Vector2.zero;
+            rootRect.sizeDelta = new Vector2(0f, 200f);
 
-            Image bg = root.AddComponent<Image>();
-            Sprite windowSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
-            if (windowSprite != null)
-            {
-                bg.sprite = windowSprite;
-            }
+            AccessoryUiCore.SetLayoutElement(root, 400f, 200f);
+            LayoutElement rootElement = root.GetComponent<LayoutElement>();
+            rootElement.flexibleWidth = 1f;
+            rootElement.minHeight = 120f;
 
-            bg.color = new Color(0.16f, 0.17f, 0.22f, 0.98f);
-            bg.raycastTarget = true;
+            VerticalLayoutGroup rootLayout = root.AddComponent<VerticalLayoutGroup>();
+            rootLayout.childControlWidth = true;
+            rootLayout.childControlHeight = true;
+            rootLayout.childForceExpandWidth = true;
+            rootLayout.childForceExpandHeight = false;
+            rootLayout.spacing = 4f;
+
+            ContentSizeFitter rootFitter = root.AddComponent<ContentSizeFitter>();
+            rootFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             ActorAccessoryEditor editor = root.AddComponent<ActorAccessoryEditor>();
             editor.actor = actor;
+            editor._window = window;
 
-            // 标题
-            LocalizedText title = AccessoryUiCore.CreateText(root.transform, "Title", "accessory.editor.title", 16, TextAnchor.MiddleLeft, Color.white);
-            RectTransform titleRect = title.GetComponent<RectTransform>();
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(0f, 1f);
-            titleRect.pivot = new Vector2(0f, 1f);
-            titleRect.sizeDelta = new Vector2(300f, 24f);
-            titleRect.anchoredPosition = new Vector2(14f, -8f);
-
-            // 关闭按钮
-            Button close = AccessoryUiCore.CreateButton(root.transform, "Close", "x", AccessoryUiCore.SPRITE_BUTTON, 14, () =>
+            // 如果窗口存在原版 traits_editor，则把它放在其附近（概况区块上方）
+            Transform overviewNode = content != null ? content.Find("content_more_icons") : null;
+            if (content != null && overviewNode != null)
             {
-                UnityEngine.Object.Destroy(root);
+                root.transform.SetSiblingIndex(overviewNode.GetSiblingIndex());
+            }
+
+            Transform templateTraits = content != null ? content.Find("content_traits_editor") : null;
+            Transform templateTitle = templateTraits != null ? templateTraits.Find("tab_title_container_counting") : null;
+            Transform templateDesc = templateTraits != null ? templateTraits.Find("Description") : null;
+
+            // 标题栏：直接复用原版 traits_editor 的标题栏样式
+            if (templateTitle != null)
+            {
+                GameObject titleClone = UnityEngine.Object.Instantiate(templateTitle.gameObject, root.transform, false);
+                titleClone.name = "tab_title_container_counting";
+                titleClone.SetActive(true);
+                Transform titleTab = titleClone.transform.Find("title_tab");
+                LocalizedText titleText = titleTab != null ? titleTab.GetComponent<LocalizedText>() : null;
+                if (titleText != null)
+                {
+                    titleText.setKeyAndUpdate("accessory.editor.title");
+                }
+                else
+                {
+                    LocalizedText[] texts = titleClone.GetComponentsInChildren<LocalizedText>(true);
+                    for (int i = 0; i < texts.Length; i++)
+                    {
+                        if (texts[i] != null && texts[i].key == "traits")
+                        {
+                            texts[i].setKeyAndUpdate("accessory.editor.title");
+                        }
+                    }
+                }
+
+                Transform counter = titleClone.transform.Find("title_tab_counter");
+                if (counter != null)
+                {
+                    counter.gameObject.SetActive(false);
+                }
+
+                AccessoryUiCore.SetLayoutElement(titleClone, 400f, 24f);
+                titleClone.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            }
+            else
+            {
+                LocalizedText title = AccessoryUiCore.CreateText(root.transform, "Title", "accessory.editor.title", 16, TextAnchor.MiddleCenter, Color.white);
+                AccessoryUiCore.SetLayoutElement(title.gameObject, 400f, 24f);
+                title.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            }
+
+            // 说明：复用原版 traits_editor 的 Description 样式
+            if (templateDesc != null)
+            {
+                GameObject descClone = UnityEngine.Object.Instantiate(templateDesc.gameObject, root.transform, false);
+                descClone.name = "Description";
+                descClone.SetActive(true);
+                LocalizedText[] descTexts = descClone.GetComponentsInChildren<LocalizedText>(true);
+                for (int i = 0; i < descTexts.Length; i++)
+                {
+                    if (descTexts[i] != null)
+                    {
+                        descTexts[i].setKeyAndUpdate("accessory.editor.description");
+                    }
+                }
+
+                AccessoryUiCore.SetLayoutElement(descClone, 400f, 22f);
+                descClone.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            }
+
+            // 关闭按钮（原版按钮样式）
+            Button close = AccessoryUiCore.CreateButton(root.transform, "CloseEditor", "accessory.editor.close", AccessoryUiCore.SPRITE_BUTTON, 12, () =>
+            {
+                editor.Close();
             });
-            RectTransform closeRect = close.GetComponent<RectTransform>();
-            closeRect.anchorMin = new Vector2(1f, 1f);
-            closeRect.anchorMax = new Vector2(1f, 1f);
-            closeRect.pivot = new Vector2(1f, 1f);
-            closeRect.sizeDelta = new Vector2(28f, 24f);
-            closeRect.anchoredPosition = new Vector2(-10f, -8f);
+            AccessoryUiCore.SetLayoutElement(close.gameObject, 96f, 20f);
 
-            // 滚动区
-            GameObject viewport = AccessoryUiCore.CreateUIObject("Viewport", root.transform);
-            RectTransform viewportRect = viewport.GetComponent<RectTransform>();
-            viewportRect.anchorMin = new Vector2(0f, 0f);
-            viewportRect.anchorMax = new Vector2(1f, 1f);
-            viewportRect.offsetMin = new Vector2(12f, 12f);
-            viewportRect.offsetMax = new Vector2(-12f, -38f);
-            viewport.AddComponent<RectMask2D>();
-            Image viewportImage = viewport.AddComponent<Image>();
-            viewportImage.color = new Color(0f, 0f, 0f, 0.15f);
-            viewportImage.raycastTarget = false;
+            // 条目容器
+            GameObject items = AccessoryUiCore.CreateUIObject("Items", root.transform);
+            AccessoryUiCore.SetLayoutElement(items, 400f, 100f);
+            items.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            VerticalLayoutGroup itemsLayout = items.AddComponent<VerticalLayoutGroup>();
+            itemsLayout.childControlWidth = true;
+            itemsLayout.childControlHeight = true;
+            itemsLayout.childForceExpandWidth = false;
+            itemsLayout.childForceExpandHeight = false;
+            itemsLayout.spacing = 4f;
+            ContentSizeFitter itemsFitter = items.AddComponent<ContentSizeFitter>();
+            itemsFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            GameObject content = AccessoryUiCore.CreateUIObject("Content", viewport.transform);
-            RectTransform contentRect = content.GetComponent<RectTransform>();
-            contentRect.anchorMin = new Vector2(0f, 1f);
-            contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.pivot = new Vector2(0.5f, 1f);
-            contentRect.sizeDelta = new Vector2(0f, 0f);
-            contentRect.anchoredPosition = Vector2.zero;
-
-            VerticalLayoutGroup contentLayout = content.AddComponent<VerticalLayoutGroup>();
-            contentLayout.childControlWidth = true;
-            contentLayout.childControlHeight = true;
-            contentLayout.childForceExpandWidth = false;
-            contentLayout.childForceExpandHeight = false;
-            contentLayout.spacing = 4f;
-            ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            ScrollRect scroll = root.AddComponent<ScrollRect>();
-            scroll.viewport = viewportRect;
-            scroll.content = contentRect;
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-
-            editor._content = contentRect;
+            editor._itemsRoot = items.transform;
             _open.Add(editor);
             editor.Rebuild();
         }
@@ -152,6 +213,49 @@ namespace WorldboxAccessories
         public static void Show(Actor actor)
         {
             Show(actor, null);
+        }
+
+        private static UnitWindow ResolveWindow(Actor actor, Transform parent)
+        {
+            if (parent != null)
+            {
+                UnitWindow fromParent = parent.GetComponentInParent<UnitWindow>();
+                if (fromParent != null)
+                {
+                    return fromParent;
+                }
+            }
+
+            UnitWindow[] windows = Resources.FindObjectsOfTypeAll<UnitWindow>();
+            for (int i = 0; i < windows.Length; i++)
+            {
+                if (windows[i] != null && windows[i].actor == actor)
+                {
+                    return windows[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static ActorAccessoryEditor Find(Actor actor)
+        {
+            for (int i = _open.Count - 1; i >= 0; i--)
+            {
+                ActorAccessoryEditor editor = _open[i];
+                if (editor == null)
+                {
+                    _open.RemoveAt(i);
+                    continue;
+                }
+
+                if (editor.actor == actor)
+                {
+                    return editor;
+                }
+            }
+
+            return null;
         }
 
         internal static void RefreshAllEditors()
@@ -173,6 +277,15 @@ namespace WorldboxAccessories
             _open.Remove(this);
         }
 
+        internal void Close()
+        {
+            _open.Remove(this);
+            if (this != null && gameObject != null)
+            {
+                UnityEngine.Object.Destroy(gameObject);
+            }
+        }
+
         internal void RefreshStates()
         {
             for (int i = 0; i < _buttons.Count; i++)
@@ -186,15 +299,14 @@ namespace WorldboxAccessories
 
         internal void Rebuild()
         {
-            if (_content == null)
+            if (_itemsRoot == null)
             {
                 return;
             }
 
             _buttons.Clear();
-            AccessoryUiCore.ClearChildren(_content);
+            AccessoryUiCore.ClearChildren(_itemsRoot);
 
-            // 分组按 order 升序、同 order 按注册顺序；组内饰品同理；空分组不显示
             List<AccessoryAssetGroup> groups = new List<AccessoryAssetGroup>();
             IReadOnlyList<AccessoryAssetGroup> allGroups = AccessoryAssetGroupLibrary.instance.getAll();
             for (int i = 0; i < allGroups.Count; i++)
@@ -230,8 +342,9 @@ namespace WorldboxAccessories
                     continue;
                 }
 
-                GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _content);
+                GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(header, 480f, 20f);
+                header.GetComponent<LayoutElement>().flexibleWidth = 1f;
                 header.GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 20f);
                 LocalizedText headerText = AccessoryUiCore.CreateText(
                     header.transform,
@@ -246,8 +359,9 @@ namespace WorldboxAccessories
                 headerTextRect.offsetMin = Vector2.zero;
                 headerTextRect.offsetMax = Vector2.zero;
 
-                GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _content);
+                GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(grid, 480f, 42f);
+                grid.GetComponent<LayoutElement>().flexibleWidth = 1f;
                 grid.GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 42f);
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
                 gridLayout.cellSize = new Vector2(38f, 38f);

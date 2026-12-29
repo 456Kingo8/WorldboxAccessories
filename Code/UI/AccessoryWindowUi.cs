@@ -68,58 +68,69 @@ namespace WorldboxAccessories
             AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
             if (ui == null)
             {
-                UnitEquipmentContainer equipment = window.GetComponentInChildren<UnitEquipmentContainer>(true);
-                Transform anchorParent;
+                Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
+                Transform overviewNode = null;
+                Transform anchorParent = null;
                 Transform anchorAfter = null;
 
-                if (equipment != null && equipment.gameObject.activeInHierarchy)
+                if (content != null)
                 {
-                    // 优先挂在原版装备栏的同一父节点下、装备栏之后
-                    anchorParent = equipment.transform.parent;
-                    anchorAfter = equipment.transform;
+                    overviewNode = FindOverviewSection(content);
+                    anchorParent = content;
                 }
-                else
+
+                if (anchorParent == null)
                 {
-                    // 装备栏不可见（可能位于未选中的页签）时，退回到主信息区的可见容器
-                    Transform mainRows = FindVisibleMainContent(window);
-                    if (mainRows != null)
+                    UnitEquipmentContainer equipment = window.GetComponentInChildren<UnitEquipmentContainer>(true);
+                    if (equipment != null && equipment.gameObject.activeInHierarchy)
                     {
-                        anchorParent = mainRows;
-                        anchorAfter = null;
+                        anchorParent = equipment.transform.parent;
+                        anchorAfter = equipment.transform;
                     }
                     else
                     {
-                        anchorParent = window.transform;
-                        anchorAfter = null;
+                        anchorParent = FindVisibleMainContent(window);
+                        if (anchorParent == null)
+                        {
+                            anchorParent = window.transform;
+                        }
                     }
                 }
 
-                GameObject root = AccessoryUiCore.CreateUIObject("AccessorySection", parent: window.transform);
-                root.transform.SetParent(anchorParent, false);
-                if (anchorAfter != null)
+                GameObject root = AccessoryUiCore.CreateUIObject("AccessorySection", anchorParent);
+                if (overviewNode != null)
+                {
+                    // 挂载在原版“概况”(ui_general:overview) 上方
+                    root.transform.SetSiblingIndex(overviewNode.GetSiblingIndex());
+                }
+                else if (anchorAfter != null)
                 {
                     int index = anchorAfter.GetSiblingIndex() + 1;
                     root.transform.SetSiblingIndex(Mathf.Min(index, anchorParent.childCount - 1));
                 }
 
                 RectTransform rootRect = root.GetComponent<RectTransform>();
-                rootRect.anchorMin = new Vector2(0f, 0f);
-                rootRect.anchorMax = new Vector2(0f, 1f);
-                rootRect.pivot = new Vector2(0f, 1f);
-                rootRect.sizeDelta = new Vector2(200f, 76f);
-                rootRect.anchoredPosition = Vector2.zero;
+                rootRect.anchorMin = new Vector2(0f, 1f);
+                rootRect.anchorMax = new Vector2(1f, 1f);
+                rootRect.pivot = new Vector2(0.5f, 1f);
+                rootRect.anchoredPosition = new Vector2(0f, 0f);
+                rootRect.sizeDelta = new Vector2(0f, 68f);
+
+                AccessoryUiCore.SetLayoutElement(root, 400f, 68f);
+                LayoutElement rootLayoutElement = root.GetComponent<LayoutElement>();
+                rootLayoutElement.flexibleWidth = 1f;
+                rootLayoutElement.minHeight = 68f;
 
                 LayoutGroup parentLayout = anchorParent.GetComponent<LayoutGroup>();
                 if (parentLayout == null && anchorAfter != null)
                 {
-                    // 非布局父节点：手动放在装备栏下方，避免与之重叠
                     RectTransform eqRect = anchorAfter as RectTransform;
                     if (eqRect != null)
                     {
                         rootRect.anchorMin = eqRect.anchorMin;
                         rootRect.anchorMax = eqRect.anchorMax;
                         rootRect.pivot = new Vector2(eqRect.pivot.x, 1f);
-                        rootRect.sizeDelta = new Vector2(eqRect.rect.width > 10f ? eqRect.rect.width : 200f, 76f);
+                        rootRect.sizeDelta = new Vector2(eqRect.rect.width > 10f ? eqRect.rect.width : 200f, 68f);
                         rootRect.anchoredPosition = new Vector2(eqRect.anchoredPosition.x, eqRect.anchoredPosition.y - eqRect.rect.height - 4f);
                     }
                 }
@@ -130,16 +141,39 @@ namespace WorldboxAccessories
                 int windowId = window.GetInstanceID();
                 if (_loggedWindows.Add(windowId))
                 {
-                    ModLog.Info("accessory UI attached: equipment=" + DescribePath(equipment != null ? equipment.transform : null)
-                        + " active=" + (equipment != null && equipment.gameObject.activeInHierarchy)
-                        + " anchor=" + DescribePath(anchorParent)
-                        + " anchorActive=" + (anchorParent != null && anchorParent.gameObject.activeInHierarchy)
+                    ModLog.Info("accessory UI attached: anchor=" + DescribePath(anchorParent)
+                        + " before=" + DescribePath(overviewNode)
                         + " parentLayout=" + (parentLayout != null ? parentLayout.GetType().Name : "none")
                         + " siblings=" + (anchorParent != null ? anchorParent.childCount : 0));
                 }
             }
 
             ui.Refresh();
+        }
+
+        /// <summary>在窗口 Content 下查找本地化 key 为 ui_general:overview（概况）的区块节点。</summary>
+        private static Transform FindOverviewSection(Transform content)
+        {
+            if (content == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < content.childCount; i++)
+            {
+                Transform child = content.GetChild(i);
+                LocalizedText[] texts = child.GetComponentsInChildren<LocalizedText>(true);
+                for (int j = 0; j < texts.Length; j++)
+                {
+                    if (texts[j] != null && texts[j].key == "ui_general:overview")
+                    {
+                        return child;
+                    }
+                }
+            }
+
+            Transform byName = content.Find("content_more_icons");
+            return byName;
         }
 
         private static Transform FindVisibleMainContent(UnitWindow window)
@@ -303,7 +337,7 @@ namespace WorldboxAccessories
             RectTransform rootRect = transform as RectTransform;
             if (rootRect != null)
             {
-                rootRect.sizeDelta = new Vector2(200f, 76f);
+                rootRect.sizeDelta = new Vector2(rootRect.sizeDelta.x, 68f);
             }
 
             VerticalLayoutGroup vertical = gameObject.GetComponent<VerticalLayoutGroup>();
@@ -314,17 +348,9 @@ namespace WorldboxAccessories
 
             vertical.childControlWidth = true;
             vertical.childControlHeight = true;
-            vertical.childForceExpandWidth = false;
+            vertical.childForceExpandWidth = true;
             vertical.childForceExpandHeight = false;
             vertical.spacing = 4f;
-
-            ContentSizeFitter fitter = gameObject.GetComponent<ContentSizeFitter>();
-            if (fitter == null)
-            {
-                fitter = gameObject.AddComponent<ContentSizeFitter>();
-            }
-
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             BuildHeader(actor);
 
@@ -334,9 +360,10 @@ namespace WorldboxAccessories
             }
 
             GameObject grid = AccessoryUiCore.CreateUIObject("AccessoryGrid", transform);
-            AccessoryUiCore.SetLayoutElement(grid, 194f, 40f);
+            AccessoryUiCore.SetLayoutElement(grid, 400f, 40f);
+            grid.GetComponent<LayoutElement>().flexibleWidth = 1f;
             RectTransform gridRect = grid.GetComponent<RectTransform>();
-            gridRect.sizeDelta = new Vector2(194f, 40f);
+            gridRect.sizeDelta = new Vector2(400f, 40f);
             HorizontalLayoutGroup layout = grid.AddComponent<HorizontalLayoutGroup>();
             layout.childControlWidth = true;
             layout.childControlHeight = true;
@@ -365,35 +392,37 @@ namespace WorldboxAccessories
         private void BuildHeader(Actor actor)
         {
             GameObject header = AccessoryUiCore.CreateUIObject("AccessoryHeader", transform);
-            AccessoryUiCore.SetLayoutElement(header, 194f, 22f);
+            AccessoryUiCore.SetLayoutElement(header, 400f, 22f);
             RectTransform headerRect = header.GetComponent<RectTransform>();
-            headerRect.sizeDelta = new Vector2(194f, 22f);
+            headerRect.sizeDelta = new Vector2(400f, 22f);
+            header.GetComponent<LayoutElement>().flexibleWidth = 1f;
             HorizontalLayoutGroup layout = header.AddComponent<HorizontalLayoutGroup>();
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
-            layout.spacing = 4f;
+            layout.spacing = 6f;
             layout.childAlignment = TextAnchor.MiddleLeft;
 
             LocalizedText title = AccessoryUiCore.CreateText(header.transform, "Title", "accessory.window.title", 14, TextAnchor.MiddleLeft, Color.white);
-            AccessoryUiCore.SetLayoutElement(title.gameObject, 70f, 22f);
+            AccessoryUiCore.SetLayoutElement(title.gameObject, 80f, 22f);
+            title.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
             string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
-            Button toggle = AccessoryUiCore.CreateButton(header.transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            Button toggle = AccessoryUiCore.CreateButton(header.transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 12, () =>
             {
                 ShowAllSlots = !ShowAllSlots;
                 Refresh();
             });
-            AccessoryUiCore.SetLayoutElement(toggle.gameObject, 76f, 22f);
+            AccessoryUiCore.SetLayoutElement(toggle.gameObject, 108f, 22f);
             TipButton toggleTip = toggle.gameObject.AddComponent<TipButton>();
             toggleTip.textOnClick = "accessory.window.toggle_tooltip";
 
-            Button edit = AccessoryUiCore.CreateButton(header.transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            Button edit = AccessoryUiCore.CreateButton(header.transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 12, () =>
             {
-                ActorAccessoryEditor.Show(actor, window != null ? window.transform : transform);
+                ActorAccessoryEditor.Toggle(actor, window != null ? window.transform : transform);
             });
-            AccessoryUiCore.SetLayoutElement(edit.gameObject, 40f, 22f);
+            AccessoryUiCore.SetLayoutElement(edit.gameObject, 52f, 22f);
         }
 
         private void CreateCell(Transform parent, SlotEntry entry)
