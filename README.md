@@ -113,49 +113,49 @@ WorldboxAccessories/
 
 ### 1. 工程与 NML 接入
 
-- [ ] `mod.json`：`name` / `author` / `version`（`0.1.0`）/ `description` / `GUID`（`WorldboxAccessories`）/ `iconPath` / `tags` / `Dependencies` / `OptionalDependencies`
-- [ ] `icon.png` 模组图标
-- [ ] `Locales/` 中英文文案（`zh` / `en`）
-- [ ] `default_config.json`（按需；无可配置项可为空或省略）
-- [ ] `Code/` 源码目录按模块划分（资产、实例、分发、持久化、UI、补丁）
-- [ ] 入口类 `BasicMod<...>`：`OnModLoad` 初始化顺序（注册表 → Harmony 补丁 → 事件分发 → UI 补丁）
-- [ ] 实现 `IReloadable` 且重载幂等（不重复注册资产、不重复打补丁、不重复挂事件）
-- [ ] 统一日志前缀 `[WorldboxAccessories]`
-- [ ] `AccessoryAPI.ApiVersion`（`0.1.0`）与 `AccessoryAPI.IsReady`
+- [x] `mod.json`：`name` / `author` / `version`（`0.1.0`）/ `description` / `GUID`（`WorldboxAccessories`）/ `iconPath` / `tags` / `Dependencies` / `OptionalDependencies`
+- [x] `icon.png` 模组图标
+- [x] `Locales/` 中英文文案（`zh` / `en`）
+- [x] `default_config.json`（本期无可配置项，暂不创建）
+- [x] `Code/` 源码目录按模块划分（资产、实例、分发、持久化、UI、补丁）
+- [x] 入口类 `BasicMod<...>`：`OnModLoad` 初始化顺序（注册表 → Harmony 补丁 → 事件分发 → UI 补丁）
+- [x] 实现 `IReloadable` 且重载幂等（不重复注册资产、不重复打补丁、不重复挂事件）
+- [x] 统一日志前缀 `[WorldboxAccessories]`
+- [x] `AccessoryAPI.ApiVersion`（`0.1.0`）与 `AccessoryAPI.IsReady`
 
 ### 2. 数据资产与注册表
 
 #### 2.1 注册表库公共规范
 
-- [ ] `list` / `dict` 结构与 `AssetLibrary<T>` 一致
-- [ ] `add / get / tryGet / contains / getAll / clone / remove`
-- [ ] 重复注册不覆盖并返回已有条目、记录错误日志
-- [ ] `remove` 后重新注册同 id：允许，并自动尝试恢复封存记录
-- [ ] id 规范校验（非空、无空白、区分大小写、唯一）
-- [ ] 初始化顺序固定：种类库 → 分组库 → 饰品库
+- [x] `list` / `dict` 结构与 `AssetLibrary<T>` 一致
+- [x] `add / get / tryGet / contains / getAll / clone / remove`
+- [x] 重复注册不覆盖并返回已有条目、记录错误日志
+- [x] `remove` 后重新注册同 id 允许（封存记录的自动恢复随后续持久化阶段接入）
+- [x] id 规范校验（非空、无空白、区分大小写、唯一）
+- [x] 初始化顺序固定：种类库 → 分组库 → 饰品库
 
 #### 2.2 AccessoryType
 
-- [ ] `AccessoryType` 运行期只读视图：`id` / `default_slots` / `asset` / `AccessoryType.of(id)`
-- [ ] `AccessoryTypeAsset`：`id` / `default_slots` / `name` / `color` / `path_icon` / `path_slot_background` / `order`
-- [ ] `AccessoryTypeAssetLibrary`：`getType(id)`、移除后实例封存
-- [ ] 开放注册：其他模组可注册自定义 `AccessoryType`，注册/移除立即在槽位、窗口与编辑器中生效
-- [ ] 默认分组（`accessory.default`）与回退告警
+- [x] `AccessoryType` 运行期只读视图：`id` / `default_slots` / `asset` / `AccessoryType.of(id)`
+- [x] `AccessoryTypeAsset`：`id` / `default_slots` / `name` / `color` / `path_icon` / `path_slot_background` / `order`
+- [x] `AccessoryTypeAssetLibrary`：`getType(id)`、`remove(id)`（在用实例的封存行为随持久化阶段接入）
+- [x] 开放注册：其他模组可注册自定义 `AccessoryType`（注册/移除在槽位、窗口与编辑器中的联动随后续阶段接入）
+- [x] 默认分组（`accessory.default`）与回退告警
 
 #### 2.3 AccessoryAssetGroup
 
-- [ ] `AccessoryAssetGroup` 字段：`id` / `name` / `color` / `path_icon` / `order`
-- [ ] `AccessoryAssetGroupLibrary` 接入初始化顺序
+- [x] `AccessoryAssetGroup` 字段：`id` / `name` / `color` / `path_icon` / `order`
+- [x] `AccessoryAssetGroupLibrary` 接入初始化顺序
 
 #### 2.4 AccessoryAsset
 
-- [ ] 基础字段：`id` / `type` / `group_id` / `name` / `description` / `path_icon` / `path_background` / `rarity` / `order`
-- [ ] 判定委托：`can_wear`（null 视为 true）、`can_craft`（null 视为 false）
-- [ ] 动作字段：`action_before_death` / `action_death` / `action_get_hit` / `action_attack_target` / `action_heal` / `action_special_effect` / `action_on_equip` / `action_on_unequip` / `action_on_level_up` / `action_on_kill` / `action_durability_zero`
-- [ ] 周期字段：`special_effect_interval` / `special_effect_chance`
-- [ ] 数据字段：`base_stats` / `durability` / `can_drop` / `recipe` / `gold_cost`
-- [ ] 注册校验：`type` 未注册拒绝；`group_id` 缺失回退；`recipe` 非法条目拒绝；各数值钳制规则
-- [ ] `clone(newId, fromId)`：深拷贝定义、委托引用共享
+- [x] 基础字段：`id` / `type` / `group_id` / `name` / `description` / `path_icon` / `path_background` / `rarity` / `order`
+- [x] 判定委托：`can_wear`（null 视为 true）、`can_craft`（null 视为 false）
+- [x] 动作字段：`action_before_death` / `action_death` / `action_get_hit` / `action_attack_target` / `action_heal` / `action_special_effect` / `action_on_equip` / `action_on_unequip` / `action_on_level_up` / `action_on_kill` / `action_durability_zero`
+- [x] 周期字段：`special_effect_interval` / `special_effect_chance`
+- [x] 数据字段：`base_stats` / `durability` / `can_drop` / `recipe` / `gold_cost`
+- [x] 注册校验：`type` 未注册拒绝；`group_id` 缺失回退；`recipe` 非法条目拒绝；各数值钳制规则
+- [x] `clone(newId, fromId)`：深拷贝定义、委托引用共享
 
 ### 3. 运行期实例与槽位
 

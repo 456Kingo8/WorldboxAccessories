@@ -1,0 +1,18 @@
+{
+    "name": "WorldboxAccessories",
+    "author": "456Kingo8",
+    "version": "0.1.0",
+    "description": "为其他模组提供通用的饰品 API：注册饰品种类与定义，佩戴到生物身上，支持事件回调、属性加成、耐久、掉落、配方数据、饰品栏位 UI 与编辑器。",
+    "GUID": "WorldboxAccessories",
+    "iconPath": "icon.png",
+    "RepoUrl": "https://github.com/456Kingo8/WorldboxAccessories",
+    "tags": [
+        "Traits",
+        "Items",
+        "Gameplay",
+        "API"
+    ],
+    "Dependencies": [],
+    "OptionalDependencies": [],
+    "IncompatibleWith": []
+}

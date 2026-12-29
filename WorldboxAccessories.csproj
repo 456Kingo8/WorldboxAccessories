@@ -9,6 +9,10 @@
     <RootNamespace>WorldboxAccessories</RootNamespace>
     <Version>0.1.0</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- 本仓库为 SHA-256 对象格式，SourceLink 仅接受 SHA-1 提交号，关闭相关查询 -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
 
     <!-- 默认布局：本工程位于 Mods/WorldboxAccessories/，上两级即游戏根目录；可用 -p:GameDir=... 覆盖 -->
     <GameDir Condition="'$(GameDir)' == ''">..\..</GameDir>
