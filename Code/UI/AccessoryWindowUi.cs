@@ -55,6 +55,7 @@ namespace WorldboxAccessories
         private int _builtSignature;
 
         private AccessorySlotCell _dragging;
+        private GameObject _editButtonGo;
 
         private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
 
@@ -137,6 +138,7 @@ namespace WorldboxAccessories
 
                 ui = root.AddComponent<AccessoryWindowUi>();
                 ui.window = window;
+                ui.EnsureEditButton();
 
                 int windowId = window.GetInstanceID();
                 if (_loggedWindows.Add(windowId))
@@ -214,6 +216,31 @@ namespace WorldboxAccessories
             }
 
             return path;
+        }
+
+        /// <summary>在人物窗口左侧放置饰品编辑器入口按钮，避免遮挡标题文字。</summary>
+        private void EnsureEditButton()
+        {
+            if (_editButtonGo != null || window == null)
+            {
+                return;
+            }
+
+            Button edit = AccessoryUiCore.CreateButton(window.transform, "AccessoryEditorButton", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 11, () =>
+            {
+                if (window != null && window.actor != null)
+                {
+                    ActorAccessoryEditor.Toggle(window.actor, window.transform);
+                }
+            });
+            _editButtonGo = edit.gameObject;
+            RectTransform rect = edit.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-10f, 0f);
+            rect.sizeDelta = new Vector2(56f, 26f);
+            edit.transform.SetAsLastSibling();
         }
 
         internal void Refresh()
@@ -397,6 +424,7 @@ namespace WorldboxAccessories
             titleRect.anchoredPosition = new Vector2(0f, 0f);
             titleRect.sizeDelta = new Vector2(0f, 22f);
 
+            // 模式切换按钮：左对齐，避免与居中标题重叠；编辑入口位于人物窗口左侧
             string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
             Button toggle = AccessoryUiCore.CreateButton(transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
             {
@@ -404,24 +432,15 @@ namespace WorldboxAccessories
                 Refresh();
             });
             RectTransform toggleRect = toggle.GetComponent<RectTransform>();
-            toggleRect.anchorMin = new Vector2(1f, 1f);
-            toggleRect.anchorMax = new Vector2(1f, 1f);
-            toggleRect.pivot = new Vector2(1f, 1f);
-            toggleRect.anchoredPosition = new Vector2(-46f, 0f);
+            toggleRect.anchorMin = new Vector2(0f, 1f);
+            toggleRect.anchorMax = new Vector2(0f, 1f);
+            toggleRect.pivot = new Vector2(0f, 1f);
+            toggleRect.anchoredPosition = new Vector2(4f, 0f);
             toggleRect.sizeDelta = new Vector2(84f, 22f);
             TipButton toggleTip = toggle.gameObject.AddComponent<TipButton>();
             toggleTip.textOnClick = "accessory.window.toggle_tooltip";
 
-            Button edit = AccessoryUiCore.CreateButton(transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 10, () =>
-            {
-                ActorAccessoryEditor.Toggle(actor, window != null ? window.transform : transform);
-            });
-            RectTransform editRect = edit.GetComponent<RectTransform>();
-            editRect.anchorMin = new Vector2(1f, 1f);
-            editRect.anchorMax = new Vector2(1f, 1f);
-            editRect.pivot = new Vector2(1f, 1f);
-            editRect.anchoredPosition = new Vector2(0f, 0f);
-            editRect.sizeDelta = new Vector2(42f, 22f);
+            EnsureEditButton();
         }
 
         private void CreateCell(Transform parent, SlotEntry entry)

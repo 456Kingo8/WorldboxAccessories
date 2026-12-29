@@ -113,7 +113,8 @@ namespace WorldboxAccessories
                 }
             }
 
-            rootRect.anchoredPosition = basePos + new Vector2(-(windowWidth * 0.5f + panelWidth * 0.5f + 12f), 0f);
+            rootRect.anchoredPosition = basePos + new Vector2(windowWidth * 0.5f + panelWidth * 0.5f + 12f, 0f);
+            root.transform.SetAsLastSibling();
 
             Image bg = root.AddComponent<Image>();
             Sprite windowSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
@@ -122,14 +123,15 @@ namespace WorldboxAccessories
                 bg.sprite = windowSprite;
             }
 
-            bg.color = new Color(0.16f, 0.17f, 0.22f, 0.98f);
+            bg.color = new Color(0.16f, 0.17f, 0.22f, 1f);
             bg.raycastTarget = true;
 
             VerticalLayoutGroup rootLayout = root.AddComponent<VerticalLayoutGroup>();
             rootLayout.childControlWidth = true;
             rootLayout.childControlHeight = true;
-            rootLayout.childForceExpandWidth = true;
+            rootLayout.childForceExpandWidth = false;
             rootLayout.childForceExpandHeight = false;
+            rootLayout.childAlignment = TextAnchor.UpperCenter;
             rootLayout.padding = new RectOffset(8, 8, 8, 8);
             rootLayout.spacing = 4f;
 
