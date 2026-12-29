@@ -111,6 +111,141 @@ WorldboxAccessories/
 
 需求设计与仓库骨架已完成，功能实现进行中。
 
+### 1. 工程与 NML 接入
+
+- [ ] `mod.json`：`name` / `author` / `version`（`0.1.0`）/ `description` / `GUID`（`WorldboxAccessories`）/ `iconPath` / `tags` / `Dependencies` / `OptionalDependencies`
+- [ ] `icon.png` 模组图标
+- [ ] `Locales/` 中英文文案（`zh` / `en`）
+- [ ] `default_config.json`（按需；无可配置项可为空或省略）
+- [ ] `Code/` 源码目录按模块划分（资产、实例、分发、持久化、UI、补丁）
+- [ ] 入口类 `BasicMod<...>`：`OnModLoad` 初始化顺序（注册表 → Harmony 补丁 → 事件分发 → UI 补丁）
+- [ ] 实现 `IReloadable` 且重载幂等（不重复注册资产、不重复打补丁、不重复挂事件）
+- [ ] 统一日志前缀 `[WorldboxAccessories]`
+- [ ] `AccessoryAPI.ApiVersion`（`0.1.0`）与 `AccessoryAPI.IsReady`
+
+### 2. 数据资产与注册表
+
+#### 2.1 注册表库公共规范
+
+- [ ] `list` / `dict` 结构与 `AssetLibrary<T>` 一致
+- [ ] `add / get / tryGet / contains / getAll / clone / remove`
+- [ ] 重复注册不覆盖并返回已有条目、记录错误日志
+- [ ] `remove` 后重新注册同 id：允许，并自动尝试恢复封存记录
+- [ ] id 规范校验（非空、无空白、区分大小写、唯一）
+- [ ] 初始化顺序固定：种类库 → 分组库 → 饰品库
+
+#### 2.2 AccessoryType
+
+- [ ] `AccessoryType` 运行期只读视图：`id` / `default_slots` / `asset` / `AccessoryType.of(id)`
+- [ ] `AccessoryTypeAsset`：`id` / `default_slots` / `name` / `color` / `path_icon` / `path_slot_background` / `order`
+- [ ] `AccessoryTypeAssetLibrary`：`getType(id)`、移除后实例封存
+- [ ] 开放注册：其他模组可注册自定义 `AccessoryType`，注册/移除立即在槽位、窗口与编辑器中生效
+- [ ] 默认分组（`accessory.default`）与回退告警
+
+#### 2.3 AccessoryAssetGroup
+
+- [ ] `AccessoryAssetGroup` 字段：`id` / `name` / `color` / `path_icon` / `order`
+- [ ] `AccessoryAssetGroupLibrary` 接入初始化顺序
+
+#### 2.4 AccessoryAsset
+
+- [ ] 基础字段：`id` / `type` / `group_id` / `name` / `description` / `path_icon` / `path_background` / `rarity` / `order`
+- [ ] 判定委托：`can_wear`（null 视为 true）、`can_craft`（null 视为 false）
+- [ ] 动作字段：`action_before_death` / `action_death` / `action_get_hit` / `action_attack_target` / `action_heal` / `action_special_effect` / `action_on_equip` / `action_on_unequip` / `action_on_level_up` / `action_on_kill` / `action_durability_zero`
+- [ ] 周期字段：`special_effect_interval` / `special_effect_chance`
+- [ ] 数据字段：`base_stats` / `durability` / `can_drop` / `recipe` / `gold_cost`
+- [ ] 注册校验：`type` 未注册拒绝；`group_id` 缺失回退；`recipe` 非法条目拒绝；各数值钳制规则
+- [ ] `clone(newId, fromId)`：深拷贝定义、委托引用共享
+
+### 3. 运行期实例与槽位
+
+- [ ] `Accessory` 实例字段：`asset` / `uid` / `wearer` / `type_id` / `slot` / `is_equipped` / `durability` / `max_durability` / `is_infinite_durability` / `custom_data` / `unequip()`
+- [ ] `uid` 单调递增分配，世界级计数器随存档保存、读档不复用
+- [ ] `AccessoryComponent` 首次佩戴延迟创建：`slots` / `bonus_slots` / 周期计时器 / 分发缓存
+- [ ] 槽位上限：`max(0, default_slots + Σ bonus_slots)`
+- [ ] 自动选最小空槽 / 指定槽位 / 槽位收缩超限保留 / 扩容立即生效
+- [ ] 佩戴校验顺序与 `AccessoryEquipResult` 枚举（`Success` / `InvalidAsset` / `InvalidActor` / `InvalidType` / `CannotWear` / `SlotOutOfRange` / `SlotOccupied` / `NoFreeSlot`）
+- [ ] 佩戴流程：分配 uid → 占槽 → 计时器 → `action_on_equip` → `OnAccessoryEquipped`
+- [ ] 卸下流程：标记 → `action_on_unequip` → 移除槽位/计时器 → `OnAccessoryUnequipped` → `wearer = null`
+- [ ] 死亡生物不可佩戴、允许卸下；同定义允许重复佩戴
+- [ ] 槽位加成 API：`addSlotBonus` / `removeSlotBonus` / `getSlotBonus` / `getSlotBonusTotal`（`sourceKey` 幂等覆盖、可为负）
+- [ ] 槽位调整：`moveAccessoryToSlot` / `swapAccessorySlots`（同种类、超限槽规则、不改 uid/耐久、不触发回调、持久化）
+
+### 4. 事件分发与生命周期
+
+- [ ] Harmony 挂接攻击、受击、回血、死亡前、死亡、升级、击杀调用点，与原版 trait 同时机且不改变其返回值
+- [ ] 可拦截事件按 `uid` 升序短路；后置事件全部依次调用
+- [ ] `action_before_death`：最低优先级（`Priority.Low` / `Last`）、仅真正将死时调用；返回 `false` 取消死亡（存活、血量至少 1）、短路、跳过 `action_death`；无内置冷却
+- [ ] `action_heal`：`ref pHealAmount` 修改按调用顺序生效；返回 `false` 取消本次回血
+- [ ] `action_on_level_up` / `action_on_kill`：默认 `return true`、不短路、不撤销、异常隔离
+- [ ] 周期效果：游戏时间计时、`interval <= 0` 禁用、`chance` 概率、使用 `Randy`
+- [ ] 耐久归零：`> 0 → 0` 触发一次、`0 → 0` 不重复、恢复后重新武装；`null` 默认移除；异常回退移除
+- [ ] 异常隔离：记录事件名/饰品 id/uid/生物 id，按放行继续
+- [ ] 分发快照与重入语义（中途卸下不再接收、新增不接收本次）
+- [ ] 分发缓存随佩戴/卸下/资产注册移除/封存恢复失效重建
+- [ ] 死亡清理：`action_death` 一次死亡一次；生物移除/世界清空释放组件
+
+### 5. 属性、耐久、掉落与配方
+
+- [ ] `base_stats`：`Actor.updateStats` 的 Harmony transpiler 注入，位于全部 trait 之后、原版后续逻辑之前；按 `uid` 升序叠加；并行 Job 仅读不可变快照
+- [ ] `can_drop`：原版装备掉落调用点 transpiler 注入；仅死亡成立且非免疫时触发；掉落物携带 id/uid/耐久/`custom_data`；拾取按 `addAccessory` 佩戴；掉落移除不触发卸下回调
+- [ ] 耐久：默认无限（`-1`）、实例 setter 夹紧 `[0, max]`；本模组不提供损失方法，使用/战斗/遗物不扣耐久
+- [ ] `recipe` / `gold_cost`：只读数据、`List` + 二元组任意多资源、`gold_cost` 负值钳制；不实现打造方法与 UI
+
+### 6. 持久化与兼容
+
+- [ ] Actor 模组扩展数据 JSON（`version` / `accessories` / `sealed` / `bonus_slots`，含 `durability`）
+- [ ] 变更标脏，写档时统一序列化；只存基础类型
+- [ ] 读档校验恢复：槽位占用冲突取最小空槽；单条非法跳过并告警；恢复不触发回调与事件
+- [ ] 耐久恢复：有限耐久夹紧 `[1, max]`（0 按 1）、无限固定 `-1`、不触发归零回调
+- [ ] 封存记录：不占槽、不触发、资产重注册后自动恢复；`purgeSealed` / `isSealed` / `getSealedCount`
+- [ ] 损坏 JSON 保留备份键 `<key>.broken`；高版本数据原样保留；写入完整重写
+- [ ] 世界清空/切档/生物移除时释放全部运行时状态
+
+### 7. 对外 API（对应需求文档第 8 节）
+
+- [ ] `AccessoryAPI` 注册快捷方法（`RegisterType` / `RegisterGroup` / `RegisterAccessory` / `GetType` / `GetAccessory` / `GetGroup`）
+- [ ] `Actor` 扩展方法：佩戴、卸下、查询、槽位、槽位调整
+- [ ] `canWear` / `canCraft` / `getWearableAccessories` / `getCraftableAccessories`
+- [ ] 全局事件 `OnAccessoryEquipped` / `OnAccessoryUnequipped`（异常隔离、不持久化、读档不触发）
+- [ ] 管理接口与 `ApiVersion` / `IsReady`
+
+### 8. UI
+
+#### 8.1 生物窗口饰品栏位（WindowCreatureInfo）
+
+- [ ] 装备栏正下方独立区块（标题 + 格子区），随窗口滚动，不改动原版装备区块
+- [ ] 原版装备格样式；图标 / 占位；tooltip（名称、描述、种类、稀有度、有限耐久数值）
+- [ ] 分隔栏：相邻格之间（同类与跨类）、首尾无、单格无、随模式重排、复用原版资源
+- [ ] 显示模式按钮：`所有栏位`（默认）/ `仅已佩戴` 切换；运行期全局、不写存档；仅已佩戴且为空时保留标题与按钮；无任何槽位且无超限实例时整体隐藏
+- [ ] 超限槽位实例仍渲染；封存记录不渲染
+- [ ] 佩戴/卸下/槽位变化/注册表变化即时刷新；对象池复用；不每帧重建；关窗无泄漏
+- [ ] 拖拽排序：同种类移动/交换（含超限槽规则）、非法目标取消回弹、高亮、不触发回调、持久化
+- [ ] 自定义背景：`path_background` / `path_slot_background` 加载、缓存与回退原版
+
+#### 8.2 饰品编辑器
+
+- [ ] `ActorAccessoryEditor`：按 `AccessoryAssetGroup` 分组展示全部已注册饰品；实时查询注册表，动态增删即时刷新；空分组隐藏；排序规则与默认分组
+- [ ] `ActorAccessoryEditorButton`：图标、占位、tooltip；点击 0 件 → 佩戴 1 件 / ≥1 件 → 卸下 1 件；失败可见反馈无半状态；状态实时同步
+- [ ] 生物窗口饰品区块标题旁的编辑入口按钮
+- [ ] 目标生物死亡时佩戴被拒、卸下可用
+
+#### 8.3 资源与本地化
+
+- [ ] 本模组不内置 UI 贴图，默认全部复用原版资源
+- [ ] 自定义素材路径字段缺失/加载失败/来源模组卸载时回退原版
+- [ ] 新增文案中英文通过 `Locales` 加载
+
+### 9. 验证与验收
+
+- [ ] AC-01 ~ AC-33 逐条自测通过
+- [ ] `dotnet build WorldboxAccessories.csproj` 0 错误 0 警告
+- [ ] NML 实机加载与热重载无异常、无重复注册/补丁/事件
+- [ ] 存档往返、缺失资产封存恢复、损坏数据与高版本场景验证
+- [ ] 性能：无饰品生物零额外开销；1000 生物 × 5 饰品无明显卡顿与持续 GC
+- [ ] 与原版 trait 及其他 Harmony 模组共存验证
+- [ ] README 与实际实现保持一致
+
 ## 许可证
 
 仅 `/Code` 目录下文件采用 MIT License，详见 [LICENSE](LICENSE)。
