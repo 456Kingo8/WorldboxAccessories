@@ -340,17 +340,11 @@ namespace WorldboxAccessories
                 rootRect.sizeDelta = new Vector2(rootRect.sizeDelta.x, 68f);
             }
 
-            VerticalLayoutGroup vertical = gameObject.GetComponent<VerticalLayoutGroup>();
-            if (vertical == null)
+            VerticalLayoutGroup oldVertical = gameObject.GetComponent<VerticalLayoutGroup>();
+            if (oldVertical != null)
             {
-                vertical = gameObject.AddComponent<VerticalLayoutGroup>();
+                UnityEngine.Object.Destroy(oldVertical);
             }
-
-            vertical.childControlWidth = true;
-            vertical.childControlHeight = true;
-            vertical.childForceExpandWidth = true;
-            vertical.childForceExpandHeight = false;
-            vertical.spacing = 4f;
 
             BuildHeader(actor);
 
@@ -360,17 +354,20 @@ namespace WorldboxAccessories
             }
 
             GameObject grid = AccessoryUiCore.CreateUIObject("AccessoryGrid", transform);
-            AccessoryUiCore.SetLayoutElement(grid, 400f, 40f);
-            grid.GetComponent<LayoutElement>().flexibleWidth = 1f;
             RectTransform gridRect = grid.GetComponent<RectTransform>();
-            gridRect.sizeDelta = new Vector2(400f, 40f);
+            gridRect.anchorMin = new Vector2(0f, 1f);
+            gridRect.anchorMax = new Vector2(1f, 1f);
+            gridRect.pivot = new Vector2(0.5f, 1f);
+            gridRect.anchoredPosition = new Vector2(0f, -26f);
+            gridRect.sizeDelta = new Vector2(0f, 38f);
             HorizontalLayoutGroup layout = grid.AddComponent<HorizontalLayoutGroup>();
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
             layout.spacing = 4f;
             layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.padding = new RectOffset(4, 4, 0, 0);
 
             for (int i = 0; i < entries.Count; i++)
             {
@@ -391,38 +388,40 @@ namespace WorldboxAccessories
 
         private void BuildHeader(Actor actor)
         {
-            GameObject header = AccessoryUiCore.CreateUIObject("AccessoryHeader", transform);
-            AccessoryUiCore.SetLayoutElement(header, 400f, 22f);
-            RectTransform headerRect = header.GetComponent<RectTransform>();
-            headerRect.sizeDelta = new Vector2(400f, 22f);
-            header.GetComponent<LayoutElement>().flexibleWidth = 1f;
-            HorizontalLayoutGroup layout = header.AddComponent<HorizontalLayoutGroup>();
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 6f;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-
-            LocalizedText title = AccessoryUiCore.CreateText(header.transform, "Title", "accessory.window.title", 14, TextAnchor.MiddleLeft, Color.white);
-            AccessoryUiCore.SetLayoutElement(title.gameObject, 80f, 22f);
-            title.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            // 标题：与原版“概况”(ui_general:overview) 标题居中对齐
+            LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.window.title", 12, TextAnchor.MiddleCenter, Color.white);
+            RectTransform titleRect = title.GetComponent<RectTransform>();
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, 0f);
+            titleRect.sizeDelta = new Vector2(0f, 22f);
 
             string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
-            Button toggle = AccessoryUiCore.CreateButton(header.transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 12, () =>
+            Button toggle = AccessoryUiCore.CreateButton(transform, "ToggleMode", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
             {
                 ShowAllSlots = !ShowAllSlots;
                 Refresh();
             });
-            AccessoryUiCore.SetLayoutElement(toggle.gameObject, 108f, 22f);
+            RectTransform toggleRect = toggle.GetComponent<RectTransform>();
+            toggleRect.anchorMin = new Vector2(1f, 1f);
+            toggleRect.anchorMax = new Vector2(1f, 1f);
+            toggleRect.pivot = new Vector2(1f, 1f);
+            toggleRect.anchoredPosition = new Vector2(-46f, 0f);
+            toggleRect.sizeDelta = new Vector2(84f, 22f);
             TipButton toggleTip = toggle.gameObject.AddComponent<TipButton>();
             toggleTip.textOnClick = "accessory.window.toggle_tooltip";
 
-            Button edit = AccessoryUiCore.CreateButton(header.transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 12, () =>
+            Button edit = AccessoryUiCore.CreateButton(transform, "OpenEditor", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 10, () =>
             {
                 ActorAccessoryEditor.Toggle(actor, window != null ? window.transform : transform);
             });
-            AccessoryUiCore.SetLayoutElement(edit.gameObject, 52f, 22f);
+            RectTransform editRect = edit.GetComponent<RectTransform>();
+            editRect.anchorMin = new Vector2(1f, 1f);
+            editRect.anchorMax = new Vector2(1f, 1f);
+            editRect.pivot = new Vector2(1f, 1f);
+            editRect.anchoredPosition = new Vector2(0f, 0f);
+            editRect.sizeDelta = new Vector2(42f, 22f);
         }
 
         private void CreateCell(Transform parent, SlotEntry entry)
