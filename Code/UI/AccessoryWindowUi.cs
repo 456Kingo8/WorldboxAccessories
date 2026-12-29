@@ -312,8 +312,8 @@ namespace WorldboxAccessories
                 vertical = gameObject.AddComponent<VerticalLayoutGroup>();
             }
 
-            vertical.childControlWidth = false;
-            vertical.childControlHeight = false;
+            vertical.childControlWidth = true;
+            vertical.childControlHeight = true;
             vertical.childForceExpandWidth = false;
             vertical.childForceExpandHeight = false;
             vertical.spacing = 4f;
@@ -334,10 +334,12 @@ namespace WorldboxAccessories
             }
 
             GameObject grid = AccessoryUiCore.CreateUIObject("AccessoryGrid", transform);
-            AccessoryUiCore.SetLayoutElement(grid, 190f, 40f);
+            AccessoryUiCore.SetLayoutElement(grid, 194f, 40f);
+            RectTransform gridRect = grid.GetComponent<RectTransform>();
+            gridRect.sizeDelta = new Vector2(194f, 40f);
             HorizontalLayoutGroup layout = grid.AddComponent<HorizontalLayoutGroup>();
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
             layout.spacing = 4f;
@@ -350,6 +352,7 @@ namespace WorldboxAccessories
                     // 相邻槽位之间的分隔栏（原版 UI 组件，不新增贴图）
                     GameObject separator = AccessoryUiCore.CreateUIObject("Separator", grid.transform);
                     AccessoryUiCore.SetLayoutElement(separator, 4f, 28f);
+                    separator.GetComponent<RectTransform>().sizeDelta = new Vector2(4f, 28f);
                     Image sepImage = separator.AddComponent<Image>();
                     sepImage.color = new Color(1f, 1f, 1f, 0.25f);
                     sepImage.raycastTarget = false;
@@ -362,10 +365,12 @@ namespace WorldboxAccessories
         private void BuildHeader(Actor actor)
         {
             GameObject header = AccessoryUiCore.CreateUIObject("AccessoryHeader", transform);
-            AccessoryUiCore.SetLayoutElement(header, 190f, 22f);
+            AccessoryUiCore.SetLayoutElement(header, 194f, 22f);
+            RectTransform headerRect = header.GetComponent<RectTransform>();
+            headerRect.sizeDelta = new Vector2(194f, 22f);
             HorizontalLayoutGroup layout = header.AddComponent<HorizontalLayoutGroup>();
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
             layout.spacing = 4f;
@@ -395,6 +400,7 @@ namespace WorldboxAccessories
         {
             GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + entry.slot, parent);
             AccessoryUiCore.SetLayoutElement(cellGo, 36f, 36f);
+            cellGo.GetComponent<RectTransform>().sizeDelta = new Vector2(36f, 36f);
 
             AccessoryAsset asset = entry.accessory != null ? entry.accessory.asset : null;
             Color bgColor = new Color(0.22f, 0.24f, 0.30f, 1f);

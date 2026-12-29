@@ -129,8 +129,8 @@ namespace WorldboxAccessories
 
             VerticalLayoutGroup contentLayout = content.AddComponent<VerticalLayoutGroup>();
             contentLayout.childControlWidth = true;
-            contentLayout.childControlHeight = false;
-            contentLayout.childForceExpandWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = false;
             contentLayout.childForceExpandHeight = false;
             contentLayout.spacing = 4f;
             ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
@@ -232,6 +232,7 @@ namespace WorldboxAccessories
 
                 GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _content);
                 AccessoryUiCore.SetLayoutElement(header, 480f, 20f);
+                header.GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 20f);
                 LocalizedText headerText = AccessoryUiCore.CreateText(
                     header.transform,
                     "Name",
@@ -247,6 +248,7 @@ namespace WorldboxAccessories
 
                 GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _content);
                 AccessoryUiCore.SetLayoutElement(grid, 480f, 42f);
+                grid.GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 42f);
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
                 gridLayout.cellSize = new Vector2(38f, 38f);
                 gridLayout.spacing = new Vector2(4f, 4f);
