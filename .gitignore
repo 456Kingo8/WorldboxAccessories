@@ -1,0 +1,18 @@
+# 本地工作目录：需求输入、输出与整理文档，不纳入版本库
+/IOFile/
+
+# 构建产物
+bin/
+obj/
+
+# IDE / 编辑器
+.vs/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.sln.iml
+
+# 日志与本地临时文件
+*.log
+Logs/
