@@ -107,16 +107,6 @@ WorldboxAccessories/
 
 > 需求文档与 NML 框架参考位于本地 `IOFile/Output/`，属于本地工作区，不纳入版本库。
 
-## 构建
-
-```bash
-dotnet build WorldboxAccessories.csproj
-```
-
-- 默认按 `Mods/WorldboxAccessories/` 位置推断游戏根目录（上两级）；其他目录可用 `-p:GameDir=<游戏根目录>` 覆盖。
-- 引用 `worldbox_Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll`、`worldbox_Data/StreamingAssets/mods/NeoModLoader.dll`、`worldbox_Data/StreamingAssets/mods/NML/Assemblies/0Harmony.dll` 及 `worldbox_Data/Managed/` 下的 UnityEngine 程序集。
-- 输出 `WorldboxAccessories.dll`；`IOFile/` 不参与编译。
-
 ## 项目状态
 
 需求设计与仓库骨架已完成，功能实现进行中。
