@@ -157,6 +157,7 @@ namespace WorldboxAccessories
 
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor, true);
             comp.SetBonus(typeId, sourceKey, delta);
+            AccessoryPersistence.Save(actor);
         }
 
         public static void removeSlotBonus(Actor actor, string typeId, string sourceKey)
@@ -170,6 +171,7 @@ namespace WorldboxAccessories
             if (comp != null)
             {
                 comp.SetBonus(typeId, sourceKey, 0);
+                AccessoryPersistence.Save(actor);
             }
         }
 
@@ -183,6 +185,26 @@ namespace WorldboxAccessories
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
             return comp != null ? comp.GetBonusTotal(typeId) : 0;
+        }
+
+        // ---------- 封存记录管理 ----------
+
+        /// <summary>丢弃该生物全部封存记录。</summary>
+        public static void purgeSealed(Actor actor)
+        {
+            AccessoryPersistence.PurgeSealed(actor);
+        }
+
+        /// <summary>查询指定 uid 是否处于封存状态。</summary>
+        public static bool isSealed(Actor actor, long uid)
+        {
+            return AccessoryPersistence.IsSealed(actor, uid);
+        }
+
+        /// <summary>该生物封存记录数量。</summary>
+        public static int getSealedCount(Actor actor)
+        {
+            return AccessoryPersistence.GetSealedCount(actor);
         }
 
         // ---------- 全局事件派发 ----------

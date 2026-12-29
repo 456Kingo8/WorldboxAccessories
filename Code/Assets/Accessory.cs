@@ -82,9 +82,17 @@ namespace WorldboxAccessories
                 int previous = _durability;
                 _durability = clamped;
 
-                if (previous > 0 && clamped == 0)
+                if (previous != clamped)
                 {
-                    OnDurabilityZero();
+                    if (wearer != null)
+                    {
+                        AccessoryPersistence.Save(wearer);
+                    }
+
+                    if (previous > 0 && clamped == 0)
+                    {
+                        OnDurabilityZero();
+                    }
                 }
             }
         }
@@ -110,6 +118,30 @@ namespace WorldboxAccessories
             {
                 wearer.removeAccessory(this);
             }
+        }
+
+        /// <summary>读档恢复耐久：不触发归零回调，有限耐久夹紧到 [1, max]，无限耐久固定 -1。</summary>
+        internal void RestoreDurability(int value)
+        {
+            if (is_infinite_durability)
+            {
+                _durability = -1;
+                return;
+            }
+
+            int max = max_durability;
+            int v = value;
+            if (v < 1)
+            {
+                v = 1;
+            }
+
+            if (v > max)
+            {
+                v = max;
+            }
+
+            _durability = v;
         }
 
         /// <summary>卸下该饰品。</summary>

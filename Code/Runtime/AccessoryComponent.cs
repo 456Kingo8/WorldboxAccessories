@@ -31,6 +31,8 @@ namespace WorldboxAccessories
         private readonly Dictionary<AccessoryEvent, List<Accessory>> _cache =
             new Dictionary<AccessoryEvent, List<Accessory>>();
 
+        internal readonly List<SealedAccessory> sealed_list = new List<SealedAccessory>();
+
         private int _cacheVersion = -1;
 
         internal double last_tick_time = -1;
@@ -237,6 +239,19 @@ namespace WorldboxAccessories
 
             _cache[ev] = list;
             return list;
+        }
+
+        internal void CopyBonusSlots(List<KeyValuePair<string, KeyValuePair<string, int>>> pOut)
+        {
+            foreach (KeyValuePair<string, Dictionary<string, int>> typeEntry in _bonusSlots)
+            {
+                foreach (KeyValuePair<string, int> sourceEntry in typeEntry.Value)
+                {
+                    pOut.Add(new KeyValuePair<string, KeyValuePair<string, int>>(
+                        typeEntry.Key,
+                        new KeyValuePair<string, int>(sourceEntry.Key, sourceEntry.Value)));
+                }
+            }
         }
 
         internal void SetBonus(string typeId, string sourceKey, int delta)

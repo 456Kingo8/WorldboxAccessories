@@ -187,28 +187,28 @@ WorldboxAccessories/
 
 ### 5. 属性、耐久、掉落与配方
 
-- [ ] `base_stats`：`Actor.updateStats` 的 Harmony transpiler 注入，位于全部 trait 之后、原版后续逻辑之前；按 `uid` 升序叠加；并行 Job 仅读不可变快照
-- [ ] `can_drop`：原版装备掉落调用点 transpiler 注入；仅死亡成立且非免疫时触发；掉落物携带 id/uid/耐久/`custom_data`；拾取按 `addAccessory` 佩戴；掉落移除不触发卸下回调
-- [ ] 耐久：默认无限（`-1`）、实例 setter 夹紧 `[0, max]`；本模组不提供损失方法，使用/战斗/遗物不扣耐久
-- [ ] `recipe` / `gold_cost`：只读数据、`List` + 二元组任意多资源、`gold_cost` 负值钳制；不实现打造方法与 UI
+- [x] `base_stats`：`Actor.updateStats` 的 Harmony transpiler 注入，位于全部 trait 之后、原版后续逻辑之前；按 `uid` 升序叠加；并行 Job 仅读不可变快照
+- [x] `can_drop`：原版装备掉落调用点 transpiler 注入；仅死亡成立且非免疫时触发；掉落物携带 id/uid/耐久/`custom_data`；拾取按 `addAccessory` 佩戴；掉落移除不触发卸下回调
+- [x] 耐久：默认无限（`-1`）、实例 setter 夹紧 `[0, max]`；本模组不提供损失方法，使用/战斗/遗物不扣耐久
+- [x] `recipe` / `gold_cost`：只读数据、`List` + 二元组任意多资源、`gold_cost` 负值钳制；不实现打造方法与 UI
 
 ### 6. 持久化与兼容
 
-- [ ] Actor 模组扩展数据 JSON（`version` / `accessories` / `sealed` / `bonus_slots`，含 `durability`）
-- [ ] 变更标脏，写档时统一序列化；只存基础类型
-- [ ] 读档校验恢复：槽位占用冲突取最小空槽；单条非法跳过并告警；恢复不触发回调与事件
-- [ ] 耐久恢复：有限耐久夹紧 `[1, max]`（0 按 1）、无限固定 `-1`、不触发归零回调
-- [ ] 封存记录：不占槽、不触发、资产重注册后自动恢复；`purgeSealed` / `isSealed` / `getSealedCount`
-- [ ] 损坏 JSON 保留备份键 `<key>.broken`；高版本数据原样保留；写入完整重写
-- [ ] 世界清空/切档/生物移除时释放全部运行时状态
+- [x] Actor 模组扩展数据 JSON（`version` / `accessories` / `sealed` / `bonus_slots`，含 `durability`）
+- [x] 变更后即时序列化写入 Actor 扩展数据（随原版写档落盘）；只存基础类型
+- [x] 读档校验恢复：槽位占用冲突取最小空槽；单条非法跳过并告警；恢复不触发回调与事件
+- [x] 耐久恢复：有限耐久夹紧 `[1, max]`（0 按 1）、无限固定 `-1`、不触发归零回调
+- [x] 封存记录：不占槽、不触发、资产重注册后自动恢复；`purgeSealed` / `isSealed` / `getSealedCount`
+- [x] 损坏 JSON 保留备份键 `<key>.broken`；高版本数据原样保留；写入完整重写
+- [x] 生物移除（`Actor.Dispose`）释放组件与状态；世界清空清理未拾取掉落物（组件弱引用随生物释放）
 
 ### 7. 对外 API（对应需求文档第 8 节）
 
-- [ ] `AccessoryAPI` 注册快捷方法（`RegisterType` / `RegisterGroup` / `RegisterAccessory` / `GetType` / `GetAccessory` / `GetGroup`）
-- [ ] `Actor` 扩展方法：佩戴、卸下、查询、槽位、槽位调整
-- [ ] `canWear` / `canCraft` / `getWearableAccessories` / `getCraftableAccessories`
-- [ ] 全局事件 `OnAccessoryEquipped` / `OnAccessoryUnequipped`（异常隔离、不持久化、读档不触发）
-- [ ] 管理接口与 `ApiVersion` / `IsReady`
+- [x] `AccessoryAPI` 注册快捷方法（`RegisterType` / `RegisterGroup` / `RegisterAccessory` / `GetType` / `GetAccessory` / `GetGroup`）
+- [x] `Actor` 扩展方法：佩戴、卸下、查询、槽位、槽位调整
+- [x] `canWear` / `canCraft` / `getWearableAccessories` / `getCraftableAccessories`
+- [x] 全局事件 `OnAccessoryEquipped` / `OnAccessoryUnequipped`（异常隔离、不持久化、读档不触发）
+- [x] 管理接口与 `ApiVersion` / `IsReady`
 
 ### 8. UI
 

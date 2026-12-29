@@ -36,6 +36,24 @@ namespace WorldboxAccessories
             ModLog.Error("callback " + eventName + " failed (asset=" + assetId + ", uid=" + (acc != null ? acc.uid : 0L) + ", actor=" + actorId + "): " + e);
         }
 
+        internal static bool CanWearSafe(Actor actor, AccessoryAsset asset)
+        {
+            if (actor == null || asset == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return asset.can_wear == null || asset.can_wear(actor, asset);
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("can_wear failed (asset=" + asset.id + ", actor=" + (actor.data != null ? actor.data.id : 0L) + "): " + e);
+                return false;
+            }
+        }
+
         internal static bool DispatchAttack(Actor attacker, BaseSimObject target, WorldTile tile)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(attacker);

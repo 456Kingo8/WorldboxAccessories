@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 
 namespace WorldboxAccessories
@@ -218,6 +219,102 @@ namespace WorldboxAccessories
         private static void Postfix(Actor __instance)
         {
             AccessoryRuntime.RemoveComponent(__instance);
+        }
+    }
+
+
+    /// <summary>属性加成注入：Actor.updateStats 中全部 trait 叠加完成后叠加饰品 base_stats。</summary>
+    [HarmonyPatch(typeof(Actor), nameof(Actor.updateStats))]
+    internal static class ActorUpdateStatsPatch
+    {
+        private static readonly MethodInfo InjectMethod = typeof(AccessoryStatInjector).GetMethod(
+            "Apply",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            List<CodeInstruction> codes = new List<CodeInstruction>(instructions);
+            for (int i = 0; i + 2 < codes.Count; i++)
+            {
+                if (codes[i].opcode == OpCodes.Ldarg_0
+                    && codes[i + 1].opcode == OpCodes.Ldarg_0
+                    && codes[i + 2].opcode == OpCodes.Ldstr
+                    && (codes[i + 2].operand as string) == "possessed")
+                {
+                    codes.Insert(i, new CodeInstruction(OpCodes.Ldarg_0));
+                    codes.Insert(i + 1, new CodeInstruction(OpCodes.Call, InjectMethod));
+                    break;
+                }
+            }
+
+            return codes;
+        }
+    }
+
+    /// <summary>死亡掉落注入：在 Actor.die 移除原版装备（takeAwayItems）之后触发饰品掉落。</summary>
+    [HarmonyPatch(typeof(Actor), nameof(Actor.die))]
+    internal static class ActorDieDropPatch
+    {
+        private static readonly MethodInfo DropMethod = typeof(AccessoryDropService).GetMethod(
+            "DropOnDeath",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            List<CodeInstruction> codes = new List<CodeInstruction>(instructions);
+            for (int i = 0; i < codes.Count; i++)
+            {
+                MethodInfo mr = codes[i].operand as MethodInfo;
+                if (mr != null && mr.Name == "takeAwayItems" && mr.DeclaringType != null && mr.DeclaringType.Name == "Actor")
+                {
+                    codes.Insert(i + 1, new CodeInstruction(OpCodes.Ldarg_0));
+                    codes.Insert(i + 2, new CodeInstruction(OpCodes.Call, DropMethod));
+                    break;
+                }
+            }
+
+            return codes;
+        }
+    }
+
+    /// <summary>生物创建后尝试恢复饰品数据。</summary>
+    [HarmonyPatch(typeof(Actor), nameof(Actor.create))]
+    internal static class ActorCreatePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Actor __instance)
+        {
+            if (__instance != null)
+            {
+                AccessoryPersistence.EnsureRestored(__instance);
+            }
+        }
+    }
+
+    /// <summary>生物更新节拍上尝试拾取当前格的饰品掉落物。</summary>
+    [HarmonyPatch(typeof(Actor), nameof(Actor.updateAge))]
+    internal static class ActorUpdateAgePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Actor __instance)
+        {
+            if (__instance != null && AccessoryDropService.HasDrops)
+            {
+                AccessoryDropService.TryPickup(__instance);
+            }
+        }
+    }
+
+    /// <summary>世界清空时清理未拾取的饰品掉落物。</summary>
+    [HarmonyPatch(typeof(MapBox), nameof(MapBox.clearWorld))]
+    internal static class MapBoxClearWorldPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix()
+        {
+            AccessoryDropService.ClearAllDrops();
         }
     }
 }

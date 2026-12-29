@@ -88,6 +88,7 @@ namespace WorldboxAccessories
 
             AccessoryAsset result = base.add(pAsset);
             AccessoryRuntime.NotifyDefinitionsChanged();
+            AccessoryPersistence.OnDefinitionsChanged();
             return result;
         }
 
@@ -227,6 +228,7 @@ namespace WorldboxAccessories
             dict.Remove(id);
             list.Remove(asset);
             AccessoryRuntime.NotifyDefinitionsChanged();
+            AccessoryPersistence.OnDefinitionsChanged();
             return true;
         }
     }

@@ -59,18 +59,7 @@ namespace WorldboxAccessories
                 return AccessoryEquipResult.InvalidType;
             }
 
-            bool canWear;
-            try
-            {
-                canWear = asset.can_wear == null || asset.can_wear(actor, asset);
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("can_wear failed (asset=" + asset.id + ", actor=" + actor.data.id + "): " + e);
-                canWear = false;
-            }
-
-            if (!canWear)
+            if (!AccessoryDispatch.CanWearSafe(actor, asset))
             {
                 return AccessoryEquipResult.CannotWear;
             }
@@ -109,6 +98,7 @@ namespace WorldboxAccessories
             result = accessory;
             AccessoryDispatch.DispatchOnEquip(accessory, actor);
             AccessoryAPI.RaiseEquipped(accessory);
+            AccessoryPersistence.Save(actor);
             return AccessoryEquipResult.Success;
         }
 
@@ -135,6 +125,7 @@ namespace WorldboxAccessories
 
             AccessoryAPI.RaiseUnequipped(accessory);
             accessory.wearer = null;
+            AccessoryPersistence.Save(actor);
             return true;
         }
 
@@ -234,13 +225,25 @@ namespace WorldboxAccessories
         public static bool moveAccessoryToSlot(this Actor actor, Accessory accessory, int targetSlot)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            return comp != null && comp.MoveAccessory(accessory, targetSlot);
+            if (comp == null || !comp.MoveAccessory(accessory, targetSlot))
+            {
+                return false;
+            }
+
+            AccessoryPersistence.Save(actor);
+            return true;
         }
 
         public static bool swapAccessorySlots(this Actor actor, string typeId, int slotA, int slotB)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            return comp != null && comp.SwapSlots(typeId, slotA, slotB);
+            if (comp == null || !comp.SwapSlots(typeId, slotA, slotB))
+            {
+                return false;
+            }
+
+            AccessoryPersistence.Save(actor);
+            return true;
         }
     }
 }

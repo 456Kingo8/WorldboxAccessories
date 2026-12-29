@@ -43,7 +43,19 @@ namespace WorldboxAccessories
             }
         }
 
+        /// <summary>获取佩戴者组件；首次访问时自动尝试从存档恢复。</summary>
         internal static AccessoryComponent GetComponent(Actor actor, bool pCreate = false)
+        {
+            if (actor == null)
+            {
+                return null;
+            }
+
+            AccessoryPersistence.EnsureRestored(actor);
+            return GetComponentRaw(actor, pCreate);
+        }
+
+        internal static AccessoryComponent GetComponentRaw(Actor actor, bool pCreate)
         {
             if (actor == null)
             {
@@ -75,6 +87,7 @@ namespace WorldboxAccessories
             try
             {
                 _components.Remove(actor);
+                AccessoryPersistence.Forget(actor);
             }
             catch
             {
