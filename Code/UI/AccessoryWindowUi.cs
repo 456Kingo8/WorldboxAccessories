@@ -662,21 +662,10 @@ namespace WorldboxAccessories
             TipButton tip = cellGo.AddComponent<TipButton>();
             if (asset != null)
             {
-                tip.textOnClick = asset.name;
-                tip.textOnClickDescription = asset.description;
-                string extra = (typeAsset != null ? typeAsset.name : typeId) + " / " + asset.rarity;
-                if (accessory != null && !accessory.is_infinite_durability)
-                {
-                    extra += " / " + accessory.durability + "/" + accessory.max_durability;
-                }
-
-                string statsText = AccessoryUiCore.FormatBaseStats(asset);
-                if (!string.IsNullOrEmpty(statsText))
-                {
-                    extra += "\n" + statsText;
-                }
-
-                tip.text_description_2 = extra;
+                // 原版 trait 风格 tooltip（复用 tooltips/tooltip_trait 预制体格式）
+                AccessoryAsset tipAsset = asset;
+                GameObject tipHost = cellGo;
+                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset);
             }
             else if (typeAsset != null)
             {
