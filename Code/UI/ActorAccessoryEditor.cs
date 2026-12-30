@@ -26,7 +26,7 @@ namespace WorldboxAccessories
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
         private const float CELL_SIZE = 28f;
-        private const float CELL_STEP = 29f;     // 28 格 + 1 像素空隙
+        private const float CELL_STEP = 30f;     // 28 格 + 2 像素空隙
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
         private readonly Dictionary<string, List<string>> _savedGroupOrder = new Dictionary<string, List<string>>();
@@ -427,7 +427,7 @@ namespace WorldboxAccessories
             }
 
             int rows = index == 0 ? 0 : (index + perRow - 1) / perRow;
-            float height = rows == 0 ? 0f : rows * CELL_SIZE + (rows - 1) * 1f;
+            float height = rows == 0 ? 0f : rows * CELL_SIZE + (rows - 1) * 2f;
             _slotsRoot.gameObject.SetActive(rows > 0);
             if (_slotsLayout != null)
             {
@@ -652,7 +652,16 @@ namespace WorldboxAccessories
                 GameObject groove = AccessoryUiCore.CreateUIObject("Groove_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(groove, gridWidth, grooveHeight);
                 groove.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, grooveHeight);
-                Image grooveBg = groove.AddComponent<Image>();
+                // 凹槽背景：独立子节点贴图，避免与布局组件同对象导致不渲染
+                GameObject grooveBgGo = AccessoryUiCore.CreateUIObject("GrooveBg", groove.transform);
+                RectTransform grooveBgRect = grooveBgGo.GetComponent<RectTransform>();
+                grooveBgRect.anchorMin = Vector2.zero;
+                grooveBgRect.anchorMax = Vector2.one;
+                grooveBgRect.offsetMin = Vector2.zero;
+                grooveBgRect.offsetMax = Vector2.zero;
+                LayoutElement grooveBgLayout = grooveBgGo.AddComponent<LayoutElement>();
+                grooveBgLayout.ignoreLayout = true;
+                Image grooveBg = grooveBgGo.AddComponent<Image>();
                 Sprite grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
                 if (grooveSprite == null)
                 {
@@ -666,7 +675,7 @@ namespace WorldboxAccessories
                 }
 
                 // 浅色凹槽背景，确保在窗口底色上可见
-                grooveBg.color = new Color(0.48f, 0.48f, 0.53f, 1f);
+                grooveBg.color = new Color(0.5f, 0.5f, 0.56f, 1f);
                 grooveBg.raycastTarget = false;
 
                 LayoutGroupExt.GridLayoutGroupExtended gridLayout = groove.AddComponent<LayoutGroupExt.GridLayoutGroupExtended>();

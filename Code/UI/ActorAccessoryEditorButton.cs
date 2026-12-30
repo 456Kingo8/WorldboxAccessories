@@ -13,7 +13,7 @@ namespace WorldboxAccessories
 
         private Image _background;
         private TipButton _tip;
-        private Outline _outline;
+        private IconOutline _outline;
 
         private static bool _processing;
 
@@ -43,12 +43,13 @@ namespace WorldboxAccessories
                 Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
                 if (iconSprite != null)
                 {
+                    // 与 trait_editor 凹槽内特质一致的大小（28 格内 24×24）
                     GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", transform);
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = Vector2.zero;
-                    rect.offsetMax = Vector2.zero;
+                    rect.offsetMin = new Vector2(2f, 2f);
+                    rect.offsetMax = new Vector2(-2f, -2f);
                     iconImage = iconGo.AddComponent<Image>();
                     iconImage.sprite = iconSprite;
                     iconImage.raycastTarget = false;
@@ -56,11 +57,21 @@ namespace WorldboxAccessories
                 }
             }
 
-            _outline = (iconImage != null ? iconImage.gameObject : gameObject).AddComponent<Outline>();
-            _outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
-            _outline.effectDistance = new Vector2(1.5f, -1.5f);
-            _outline.useGraphicAlpha = true;
-            _outline.enabled = false;
+            // 已佩戴边框：使用原版 IconOutline 生成与 trait_editor 特质相同的贴图边框
+            if (iconImage != null)
+            {
+                GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", iconImage.transform);
+                RectTransform outlineRect = outlineGo.GetComponent<RectTransform>();
+                outlineRect.anchorMin = Vector2.zero;
+                outlineRect.anchorMax = Vector2.one;
+                outlineRect.offsetMin = Vector2.zero;
+                outlineRect.offsetMax = Vector2.zero;
+                Image outlineImage = outlineGo.AddComponent<Image>();
+                outlineImage.raycastTarget = false;
+                _outline = outlineGo.AddComponent<IconOutline>();
+                _outline.parent_image = iconImage;
+                outlineGo.SetActive(false);
+            }
 
             if (GetComponent<CanvasGroup>() == null)
             {
@@ -116,7 +127,22 @@ namespace WorldboxAccessories
 
             if (_outline != null)
             {
-                _outline.enabled = equipped;
+                if (equipped)
+                {
+                    RarityAsset rarityAsset = RarityExtensions.getAsset(asset.rarity);
+                    if (rarityAsset != null && rarityAsset.color_container != null)
+                    {
+                        _outline.show(rarityAsset.color_container);
+                    }
+                    else
+                    {
+                        _outline.gameObject.SetActive(true);
+                    }
+                }
+                else
+                {
+                    _outline.gameObject.SetActive(false);
+                }
             }
         }
 
