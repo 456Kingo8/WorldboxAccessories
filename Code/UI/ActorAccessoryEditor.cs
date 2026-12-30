@@ -460,7 +460,7 @@ namespace WorldboxAccessories
                 // 参考原版标题文字阴影
                 Shadow headerShadow = headerText.gameObject.AddComponent<Shadow>();
                 headerShadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
-                headerShadow.effectDistance = new Vector2(2f, -2f);
+                headerShadow.effectDistance = new Vector2(2f, -1.2f);
                 headerShadow.useGraphicAlpha = true;
 
                 totalHeight += 22f + 4f;
