@@ -7,7 +7,7 @@ namespace WorldboxAccessories
 {
     /// <summary>
     /// 饰品编辑器：作为人物窗口页签内容（由 WindowMetaTabButtonsContainer 管理显示/隐藏），
-    /// 样式复用原版 traits_editor 的标题栏与说明节点。
+    /// 样式复用原版 traits_editor 的标题栏与说明节点；内部采用显式锚点布局，避免依赖父级布局组。
     /// </summary>
     public class ActorAccessoryEditor : MonoBehaviour
     {
@@ -15,11 +15,11 @@ namespace WorldboxAccessories
 
         internal Actor actor;
         private UnitWindow _window;
-        private Transform _itemsRoot;
-        private LayoutElement _itemsLayout;
+        private RectTransform _pageRect;
         private LayoutElement _pageLayout;
         private RectTransform _contentRect;
-        private float _availableWidth = 240f;
+        private RectTransform _itemsRect;
+        private float _availableWidth = 220f;
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
 
         /// <summary>在人物窗口 Content 下创建/获取饰品编辑器页内容节点。</summary>
@@ -40,29 +40,19 @@ namespace WorldboxAccessories
                 pageRect.anchorMax = new Vector2(1f, 1f);
                 pageRect.pivot = new Vector2(0.5f, 1f);
                 pageRect.anchoredPosition = Vector2.zero;
-                pageRect.sizeDelta = new Vector2(0f, 120f);
+                pageRect.sizeDelta = new Vector2(0f, 140f);
 
-                VerticalLayoutGroup layout = page.AddComponent<VerticalLayoutGroup>();
-                layout.childControlWidth = true;
-                layout.childControlHeight = true;
-                layout.childForceExpandWidth = true;
-                layout.childForceExpandHeight = false;
-                layout.padding = new RectOffset(4, 4, 4, 4);
-                layout.spacing = 4f;
-
-                ContentSizeFitter fitter = page.AddComponent<ContentSizeFitter>();
-                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+                LayoutElement pageLayout = page.AddComponent<LayoutElement>();
+                pageLayout.preferredWidth = 400f;
+                pageLayout.flexibleWidth = 1f;
+                pageLayout.preferredHeight = 140f;
+                pageLayout.minHeight = 140f;
 
                 editor = page.AddComponent<ActorAccessoryEditor>();
+                editor._pageRect = pageRect;
+                editor._pageLayout = pageLayout;
                 editor._contentRect = content as RectTransform;
-                editor._pageLayout = page.GetComponent<LayoutElement>();
-                if (editor._pageLayout == null)
-                {
-                    editor._pageLayout = page.AddComponent<LayoutElement>();
-                }
-
-                editor._pageLayout.flexibleWidth = 0f;
-                editor.BuildPage(window, content);
+                editor.BuildPage(content);
                 _open.Add(editor);
             }
             else
@@ -71,27 +61,22 @@ namespace WorldboxAccessories
                 if (editor == null)
                 {
                     editor = existing.gameObject.AddComponent<ActorAccessoryEditor>();
-                    editor._contentRect = content as RectTransform;
+                    editor._pageRect = existing as RectTransform;
                     editor._pageLayout = existing.GetComponent<LayoutElement>();
                     if (editor._pageLayout == null)
                     {
                         editor._pageLayout = existing.gameObject.AddComponent<LayoutElement>();
+                        editor._pageLayout.flexibleWidth = 1f;
                     }
 
-                    editor._pageLayout.flexibleWidth = 0f;
-                    editor.BuildPage(window, content);
+                    editor._contentRect = content as RectTransform;
+                    editor.BuildPage(content);
                     _open.Add(editor);
                 }
                 else if (editor._contentRect == null)
                 {
                     editor._contentRect = content as RectTransform;
-                    editor._pageLayout = existing.GetComponent<LayoutElement>();
-                    if (editor._pageLayout == null)
-                    {
-                        editor._pageLayout = existing.gameObject.AddComponent<LayoutElement>();
-                    }
-
-                    editor._pageLayout.flexibleWidth = 0f;
+                    editor._pageRect = existing as RectTransform;
                 }
             }
 
@@ -102,18 +87,34 @@ namespace WorldboxAccessories
             return editor;
         }
 
-        private void BuildPage(UnitWindow window, Transform content)
+        private static void SetTopRect(GameObject go, float y, float height)
         {
-            Transform templateTraits = content.Find("content_traits_editor");
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, y);
+            rect.sizeDelta = new Vector2(0f, height);
+        }
+
+        private void BuildPage(Transform content)
+        {
+            Transform templateTraits = content != null ? content.Find("content_traits_editor") : null;
             Transform templateTitle = templateTraits != null ? templateTraits.Find("tab_title_container_counting") : null;
             Transform templateDesc = templateTraits != null ? templateTraits.Find("Description") : null;
 
-            // 标题栏：复用原版 traits_editor 的标题栏样式
+            // 标题栏：复用原版 traits_editor 的标题栏样式（显式铺满页宽）
             if (templateTitle != null)
             {
                 GameObject titleClone = UnityEngine.Object.Instantiate(templateTitle.gameObject, transform, false);
                 titleClone.name = "tab_title_container_counting";
                 titleClone.SetActive(true);
+                LayoutElement oldLayout = titleClone.GetComponent<LayoutElement>();
+                if (oldLayout != null)
+                {
+                    UnityEngine.Object.Destroy(oldLayout);
+                }
+
                 Transform titleTab = titleClone.transform.Find("title_tab");
                 LocalizedText titleText = titleTab != null ? titleTab.GetComponent<LocalizedText>() : null;
                 if (titleText != null)
@@ -138,15 +139,12 @@ namespace WorldboxAccessories
                     counter.gameObject.SetActive(false);
                 }
 
-                LayoutElement titleLayout = AccessoryUiCore.SetLayoutElement(titleClone, 0f, 24f);
-                titleLayout.minWidth = 0f;
-                titleLayout.flexibleWidth = 1f;
+                SetTopRect(titleClone, 0f, 26f);
             }
             else
             {
-                LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.editor.title", 16, TextAnchor.MiddleCenter, Color.white);
-                LayoutElement titleLayout = AccessoryUiCore.SetLayoutElement(title.gameObject, 0f, 24f);
-                titleLayout.flexibleWidth = 1f;
+                GameObject titleGo = AccessoryUiCore.CreateText(transform, "Title", "accessory.editor.title", 16, TextAnchor.MiddleCenter, Color.white).gameObject;
+                SetTopRect(titleGo, 0f, 24f);
             }
 
             // 说明：复用原版 traits_editor 的 Description 样式
@@ -155,6 +153,12 @@ namespace WorldboxAccessories
                 GameObject descClone = UnityEngine.Object.Instantiate(templateDesc.gameObject, transform, false);
                 descClone.name = "Description";
                 descClone.SetActive(true);
+                LayoutElement oldLayout = descClone.GetComponent<LayoutElement>();
+                if (oldLayout != null)
+                {
+                    UnityEngine.Object.Destroy(oldLayout);
+                }
+
                 LocalizedText[] descTexts = descClone.GetComponentsInChildren<LocalizedText>(true);
                 for (int i = 0; i < descTexts.Length; i++)
                 {
@@ -164,22 +168,16 @@ namespace WorldboxAccessories
                     }
                 }
 
-                LayoutElement descLayout = AccessoryUiCore.SetLayoutElement(descClone, 0f, 22f);
-                descLayout.minWidth = 0f;
-                descLayout.flexibleWidth = 1f;
+                SetTopRect(descClone, -28f, 22f);
             }
 
             GameObject items = AccessoryUiCore.CreateUIObject("Items", transform);
-            _itemsLayout = AccessoryUiCore.SetLayoutElement(items, 0f, 60f);
-            _itemsLayout.minWidth = 0f;
-            _itemsLayout.flexibleWidth = 1f;
-            VerticalLayoutGroup itemsLayout = items.AddComponent<VerticalLayoutGroup>();
-            itemsLayout.childControlWidth = true;
-            itemsLayout.childControlHeight = true;
-            itemsLayout.childForceExpandWidth = true;
-            itemsLayout.childForceExpandHeight = false;
-            itemsLayout.spacing = 4f;
-            _itemsRoot = items.transform;
+            _itemsRect = items.GetComponent<RectTransform>();
+            _itemsRect.anchorMin = new Vector2(0f, 1f);
+            _itemsRect.anchorMax = new Vector2(1f, 1f);
+            _itemsRect.pivot = new Vector2(0.5f, 1f);
+            _itemsRect.anchoredPosition = new Vector2(0f, -52f);
+            _itemsRect.sizeDelta = new Vector2(0f, 60f);
         }
 
         private bool SyncWidth()
@@ -195,7 +193,7 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            width -= 8f;
+            width -= 12f;
             if (width < 120f)
             {
                 width = 120f;
@@ -299,13 +297,13 @@ namespace WorldboxAccessories
 
         internal void Rebuild()
         {
-            if (_itemsRoot == null)
+            if (_itemsRect == null)
             {
                 return;
             }
 
             _buttons.Clear();
-            AccessoryUiCore.ClearChildren(_itemsRoot);
+            AccessoryUiCore.ClearChildren(_itemsRect);
 
             List<AccessoryAssetGroup> groups = new List<AccessoryAssetGroup>();
             IReadOnlyList<AccessoryAssetGroup> allGroups = AccessoryAssetGroupLibrary.instance.getAll();
@@ -326,16 +324,10 @@ namespace WorldboxAccessories
             SortAssets(assets);
 
             float width = _availableWidth;
-            if (_pageLayout != null)
-            {
-                _pageLayout.preferredWidth = width;
-                _pageLayout.minWidth = 0f;
-            }
-
             int columns = Mathf.Max(1, (int)((width + 4f) / 42f));
             float gridWidth = columns * 38f + (columns - 1) * 4f;
 
-            float totalHeight = 0f;
+            float y = 0f;
             for (int g = 0; g < groups.Count; g++)
             {
                 AccessoryAssetGroup group = groups[g];
@@ -353,10 +345,15 @@ namespace WorldboxAccessories
                     continue;
                 }
 
-                GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _itemsRoot);
-                AccessoryUiCore.SetLayoutElement(header, gridWidth, 20f);
-                header.GetComponent<LayoutElement>().flexibleWidth = 1f;
-                header.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, 20f);
+                // 分组标题：显式拉伸整行，文字左对齐
+                GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _itemsRect);
+                RectTransform headerRect = header.GetComponent<RectTransform>();
+                headerRect.anchorMin = new Vector2(0f, 1f);
+                headerRect.anchorMax = new Vector2(1f, 1f);
+                headerRect.pivot = new Vector2(0.5f, 1f);
+                headerRect.anchoredPosition = new Vector2(0f, -y);
+                headerRect.sizeDelta = new Vector2(0f, 20f);
+
                 LocalizedText headerText = AccessoryUiCore.CreateText(
                     header.transform,
                     "Name",
@@ -364,24 +361,37 @@ namespace WorldboxAccessories
                     13,
                     TextAnchor.MiddleLeft,
                     AccessoryUiCore.ParseColor(group.color, Color.white));
+                Text headerTextComp = headerText.GetComponent<Text>();
+                if (headerTextComp != null)
+                {
+                    headerTextComp.alignment = TextAnchor.MiddleLeft;
+                }
+
                 RectTransform headerTextRect = headerText.GetComponent<RectTransform>();
                 headerTextRect.anchorMin = Vector2.zero;
                 headerTextRect.anchorMax = Vector2.one;
-                headerTextRect.offsetMin = Vector2.zero;
+                headerTextRect.offsetMin = new Vector2(4f, 0f);
                 headerTextRect.offsetMax = Vector2.zero;
 
                 int rows = (inGroup.Count + columns - 1) / columns;
                 float gridHeight = rows * 42f;
 
-                GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
-                AccessoryUiCore.SetLayoutElement(grid, gridWidth, gridHeight);
-                grid.GetComponent<LayoutElement>().flexibleWidth = 0f;
-                grid.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, gridHeight);
+                // 格子网格：显式左上定位，从左到右排列
+                GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRect);
+                RectTransform gridRect = grid.GetComponent<RectTransform>();
+                gridRect.anchorMin = new Vector2(0f, 1f);
+                gridRect.anchorMax = new Vector2(0f, 1f);
+                gridRect.pivot = new Vector2(0f, 1f);
+                gridRect.anchoredPosition = new Vector2(4f, -(y + 24f));
+                gridRect.sizeDelta = new Vector2(gridWidth, gridHeight);
+
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
                 gridLayout.cellSize = new Vector2(38f, 38f);
                 gridLayout.spacing = new Vector2(4f, 4f);
                 gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
                 gridLayout.constraintCount = columns;
+                gridLayout.childAlignment = TextAnchor.UpperLeft;
+                gridLayout.padding = new RectOffset(0, 0, 0, 0);
 
                 for (int i = 0; i < inGroup.Count; i++)
                 {
@@ -392,15 +402,24 @@ namespace WorldboxAccessories
                     _buttons.Add(button);
                 }
 
-                totalHeight += 20f + 4f + gridHeight + 4f;
+                y += 24f + gridHeight + 6f;
             }
 
-            if (_itemsLayout != null)
+            float itemsHeight = y > 0f ? y : 40f;
+            _itemsRect.sizeDelta = new Vector2(0f, itemsHeight);
+
+            float pageHeight = 52f + itemsHeight + 8f;
+            if (_pageRect != null)
             {
-                _itemsLayout.preferredHeight = totalHeight > 0f ? totalHeight : 60f;
-                _itemsLayout.minHeight = totalHeight > 0f ? totalHeight : 60f;
-                _itemsLayout.preferredWidth = width;
-                _itemsLayout.minWidth = 0f;
+                _pageRect.sizeDelta = new Vector2(0f, pageHeight);
+            }
+
+            if (_pageLayout != null)
+            {
+                _pageLayout.preferredHeight = pageHeight;
+                _pageLayout.minHeight = pageHeight;
+                _pageLayout.preferredWidth = 400f;
+                _pageLayout.flexibleWidth = 1f;
             }
         }
 
