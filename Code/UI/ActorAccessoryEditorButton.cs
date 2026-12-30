@@ -12,6 +12,8 @@ namespace WorldboxAccessories
         internal AccessoryAsset asset;
 
         private Image _background;
+        private Image _iconImage;
+        private Image _selectedIcon;
         private TipButton _tip;
         private IconOutline _outline;
 
@@ -37,19 +39,37 @@ namespace WorldboxAccessories
             button.targetGraphic = _background;
             button.onClick.AddListener(OnLeftClick);
 
+            // 原版已佩戴/选中边框：SelectedIcon（windowInnerSlicedRound）
+            GameObject selectedGo = AccessoryUiCore.CreateUIObject("SelectedIcon", transform);
+            RectTransform selectedRect = selectedGo.GetComponent<RectTransform>();
+            selectedRect.anchorMin = new Vector2(0.5f, 0.5f);
+            selectedRect.anchorMax = new Vector2(0.5f, 0.5f);
+            selectedRect.pivot = new Vector2(0.5f, 0.5f);
+            selectedRect.anchoredPosition = Vector2.zero;
+            selectedRect.sizeDelta = new Vector2(20f, 20f);
+            _selectedIcon = selectedGo.AddComponent<Image>();
+            Sprite selectedSprite = AccessoryUiCore.GetVanillaSprite("ui/special/windowInnerSlicedRound");
+            if (selectedSprite != null)
+            {
+                _selectedIcon.sprite = selectedSprite;
+                _selectedIcon.type = Image.Type.Sliced;
+            }
+
+            _selectedIcon.raycastTarget = false;
+            selectedGo.SetActive(false);
+
             Image iconImage = null;
             if (!string.IsNullOrEmpty(asset.path_icon))
             {
                 Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
                 if (iconSprite != null)
                 {
-                    // 与 trait_editor 凹槽内特质一致的大小（28 格内 24×24）
                     GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", transform);
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = new Vector2(2f, 2f);
-                    rect.offsetMax = new Vector2(-2f, -2f);
+                    rect.offsetMin = Vector2.zero;
+                    rect.offsetMax = Vector2.zero;
                     iconImage = iconGo.AddComponent<Image>();
                     iconImage.sprite = iconSprite;
                     iconImage.raycastTarget = false;
@@ -57,8 +77,10 @@ namespace WorldboxAccessories
                 }
             }
 
-            // 已佩戴边框：使用原版 IconOutline 生成与 trait_editor 特质相同的贴图边框
-            if (iconImage != null)
+            _iconImage = iconImage;
+
+            // 原版传奇品质边框（仅传奇稀有度）
+            if (iconImage != null && asset.rarity == Rarity.R3_Legendary)
             {
                 GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", iconImage.transform);
                 RectTransform outlineRect = outlineGo.GetComponent<RectTransform>();
@@ -71,6 +93,11 @@ namespace WorldboxAccessories
                 _outline = outlineGo.AddComponent<IconOutline>();
                 _outline.parent_image = iconImage;
                 outlineGo.SetActive(false);
+            }
+
+            if (_selectedIcon != null)
+            {
+                _selectedIcon.transform.SetAsLastSibling();
             }
 
             if (GetComponent<CanvasGroup>() == null)
@@ -125,6 +152,26 @@ namespace WorldboxAccessories
                 _background.color = new Color(0f, 0f, 0f, 0f);
             }
 
+            // 与原版 trait_editor 一致：未选中图标 0.7 灰，选中/已佩戴白色
+            if (_iconImage != null)
+            {
+                _iconImage.color = equipped ? Color.white : new Color(0.7f, 0.7f, 0.7f, 1f);
+            }
+
+            // 选中/已佩戴边框
+            if (_selectedIcon != null)
+            {
+                _selectedIcon.gameObject.SetActive(equipped);
+                if (equipped)
+                {
+                    Color selectorColor = ColorStyleLibrary.m != null
+                        ? ColorStyleLibrary.m.getSelectorColor()
+                        : new Color(1f, 0.9f, 0.5f, 1f);
+                    _selectedIcon.color = selectorColor;
+                }
+            }
+
+            // 传奇品质 IconOutline 边框
             if (_outline != null)
             {
                 if (equipped)

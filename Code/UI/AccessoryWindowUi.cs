@@ -570,7 +570,7 @@ namespace WorldboxAccessories
                 cell.typeId = entry.typeId;
                 cell.slot = entry.slot;
                 cell.accessory = entry.accessory;
-                x += 30f; // 28 格 + 2 像素空隙
+                x += 22f; // 20 格 + 2 像素空隙（一行 9 个）
             }
         }
 
@@ -583,7 +583,7 @@ namespace WorldboxAccessories
             cellRect.anchorMax = new Vector2(0f, 1f);
             cellRect.pivot = new Vector2(0f, 1f);
             cellRect.anchoredPosition = new Vector2(x, y);
-            cellRect.sizeDelta = new Vector2(28f, 28f);
+            cellRect.sizeDelta = new Vector2(20f, 20f);
 
             AccessoryAsset asset = accessory != null ? accessory.asset : null;
             Color bgColor = accessory != null
@@ -636,8 +636,8 @@ namespace WorldboxAccessories
                     RectTransform iconRect = iconGo.GetComponent<RectTransform>();
                     iconRect.anchorMin = Vector2.zero;
                     iconRect.anchorMax = Vector2.one;
-                    iconRect.offsetMin = new Vector2(3f, 3f);
-                    iconRect.offsetMax = new Vector2(-3f, -3f);
+                    iconRect.offsetMin = new Vector2(2f, 2f);
+                    iconRect.offsetMax = new Vector2(-2f, -2f);
                     Image icon = iconGo.AddComponent<Image>();
                     icon.sprite = iconSprite;
                     icon.raycastTarget = false;

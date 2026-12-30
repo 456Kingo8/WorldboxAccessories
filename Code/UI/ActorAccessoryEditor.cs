@@ -25,8 +25,8 @@ namespace WorldboxAccessories
         private const float PAGE_WIDTH = 214f;   // 原版 content_traits_editor/tab_title_container_counting 宽度
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
-        private const float CELL_SIZE = 28f;
-        private const float CELL_STEP = 30f;     // 28 格 + 2 像素空隙
+        private const float CELL_SIZE = 20f;
+        private const float CELL_STEP = 22f;     // 20 格 + 2 像素空隙（一行 9 个）
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
         private readonly Dictionary<string, List<string>> _savedGroupOrder = new Dictionary<string, List<string>>();
@@ -645,9 +645,9 @@ namespace WorldboxAccessories
                 totalHeight += 22f + 4f;
 
                 // 凹槽：原版 windowInnerSliced 背景 + GridLayoutGroupExtended（支持 DraggableLayoutElement 拖拽排序）
-                int grooveColumns = 7;
+                int grooveColumns = 9;
                 int rows = inGroup.Count == 0 ? 0 : (inGroup.Count + grooveColumns - 1) / grooveColumns;
-                float grooveHeight = rows == 0 ? 8f : rows * 28f + (rows - 1) * 1f + 8f;
+                float grooveHeight = rows == 0 ? 8f : rows * 20f + (rows - 1) * 2f + 8f;
 
                 GameObject groove = AccessoryUiCore.CreateUIObject("Groove_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(groove, gridWidth, grooveHeight);
@@ -675,16 +675,16 @@ namespace WorldboxAccessories
                 }
 
                 // 浅色凹槽背景，确保在窗口底色上可见
-                grooveBg.color = new Color(0.5f, 0.5f, 0.56f, 1f);
+                grooveBg.color = new Color(0.86f, 0.86f, 0.88f, 1f);
                 grooveBg.raycastTarget = false;
 
                 LayoutGroupExt.GridLayoutGroupExtended gridLayout = groove.AddComponent<LayoutGroupExt.GridLayoutGroupExtended>();
-                gridLayout.cellSize = new Vector2(28f, 28f);
-                gridLayout.spacing = new Vector2(1f, 1f);
+                gridLayout.cellSize = new Vector2(20f, 20f);
+                gridLayout.spacing = new Vector2(2f, 2f);
                 gridLayout.constraint = LayoutGroupExt.GridLayoutGroupExtended.Constraint.FixedColumnCount;
                 gridLayout.constraintCount = grooveColumns;
                 gridLayout.childAlignment = TextAnchor.UpperLeft;
-                gridLayout.padding = new RectOffset(2, 2, 4, 4);
+                gridLayout.padding = new RectOffset(5, 5, 4, 4);
 
                 // 应用拖拽保存的顺序
                 List<string> savedOrder;
@@ -717,7 +717,7 @@ namespace WorldboxAccessories
                 {
                     AccessoryAsset asset = inGroup[i];
                     GameObject cell = AccessoryUiCore.CreateUIObject("Item_" + asset.id, groove.transform);
-                    cell.GetComponent<RectTransform>().sizeDelta = new Vector2(28f, 28f);
+                    cell.GetComponent<RectTransform>().sizeDelta = new Vector2(20f, 20f);
                     ActorAccessoryEditorButton button = cell.AddComponent<ActorAccessoryEditorButton>();
                     button.Init(this, asset);
                     cell.AddComponent<DraggableLayoutElement>();
