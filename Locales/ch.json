@@ -7,6 +7,6 @@
     "accessory.window.show_equipped": "僅已佩戴",
     "accessory.window.toggle_tooltip": "切換顯示所有欄位 / 僅已佩戴",
     "accessory.editor.open": "編輯",
-    "accessory.editor.description": "點擊佩戴/卸下 1 件",
+    "accessory.editor.description": "左鍵佩戴 1 件，右鍵卸下 1 件",
     "accessory.editor.close": "關閉"
 }

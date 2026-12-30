@@ -7,6 +7,6 @@
     "accessory.window.show_equipped": "Equipped Only",
     "accessory.window.toggle_tooltip": "Toggle between all slots and equipped only",
     "accessory.editor.open": "Edit",
-    "accessory.editor.description": "Click to equip/unequip 1",
+    "accessory.editor.description": "Left-click to equip 1, right-click to unequip 1",
     "accessory.editor.close": "Close"
 }
