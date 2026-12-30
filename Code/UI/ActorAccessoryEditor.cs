@@ -570,6 +570,12 @@ namespace WorldboxAccessories
             for (int g = 0; g < groups.Count; g++)
             {
                 AccessoryAssetGroup group = groups[g];
+                // 跳过内部回退用的占位默认分组，不在编辑器中展示
+                if (group.id == AccessoryAssetGroupLibrary.DEFAULT_GROUP_ID)
+                {
+                    continue;
+                }
+
                 List<AccessoryAsset> inGroup = new List<AccessoryAsset>();
                 for (int i = 0; i < assets.Count; i++)
                 {
