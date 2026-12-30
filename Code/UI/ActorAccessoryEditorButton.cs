@@ -14,6 +14,7 @@ namespace WorldboxAccessories
         private Image _background;
         private Image _iconImage;
         private Image _selectedIcon;
+        private IconOutline _outline;
         private TipButton _tip;
 
         private static bool _processing;
@@ -67,8 +68,8 @@ namespace WorldboxAccessories
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = new Vector2(1f, 1f);
-                    rect.offsetMax = new Vector2(-1f, -1f);
+                    rect.offsetMin = new Vector2(2f, 2f);
+                    rect.offsetMax = new Vector2(-2f, -2f);
                     iconImage = iconGo.AddComponent<Image>();
                     iconImage.sprite = iconSprite;
                     iconImage.raycastTarget = false;
@@ -77,6 +78,29 @@ namespace WorldboxAccessories
             }
 
             _iconImage = iconImage;
+
+            // 第二层边框：原版 IconOutline 生成的图标轮廓（置于图标与 SelectedIcon 之间，18×18）
+            if (iconImage != null)
+            {
+                GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", transform);
+                RectTransform outlineRect = outlineGo.GetComponent<RectTransform>();
+                outlineRect.anchorMin = Vector2.zero;
+                outlineRect.anchorMax = Vector2.one;
+                outlineRect.offsetMin = new Vector2(1f, 1f);
+                outlineRect.offsetMax = new Vector2(-1f, -1f);
+                Image outlineImage = outlineGo.AddComponent<Image>();
+                outlineImage.raycastTarget = false;
+                _outline = outlineGo.AddComponent<IconOutline>();
+                _outline.parent_image = iconImage;
+                FadeInOutAnimation fade = outlineGo.GetComponent<FadeInOutAnimation>();
+                if (fade != null)
+                {
+                    UnityEngine.Object.Destroy(fade);
+                }
+
+                outlineGo.transform.SetSiblingIndex(iconImage.transform.GetSiblingIndex());
+                outlineGo.SetActive(false);
+            }
 
             if (GetComponent<CanvasGroup>() == null)
             {
@@ -136,7 +160,34 @@ namespace WorldboxAccessories
                 _iconImage.color = equipped ? Color.white : new Color(0.7f, 0.7f, 0.7f, 1f);
             }
 
-            // 所有饰品佩戴时统一使用原版 trait 选中边框（SelectedIcon）
+            // 第二层边框：IconOutline 轮廓（稀有度颜色）
+            if (_outline != null)
+            {
+                if (equipped)
+                {
+                    RarityAsset rarityAsset = RarityExtensions.getAsset(asset.rarity);
+                    if (rarityAsset != null && rarityAsset.color_container != null)
+                    {
+                        _outline.show(rarityAsset.color_container);
+                    }
+                    else
+                    {
+                        _outline.gameObject.SetActive(true);
+                    }
+
+                    FadeInOutAnimation fade = _outline.GetComponent<FadeInOutAnimation>();
+                    if (fade != null && fade.enabled)
+                    {
+                        fade.enabled = false;
+                    }
+                }
+                else
+                {
+                    _outline.gameObject.SetActive(false);
+                }
+            }
+
+            // 外层边框：原版 trait 选中边框（SelectedIcon）
             if (_selectedIcon != null)
             {
                 _selectedIcon.gameObject.SetActive(equipped);
