@@ -12,6 +12,9 @@ namespace WorldboxAccessories
         private Image _background;
         private TipButton _tip;
 
+        private static int _lastClickFrame = -1;
+        private static string _lastClickAsset;
+
         internal void Init(ActorAccessoryEditor pEditor, AccessoryAsset pAsset)
         {
             editor = pEditor;
@@ -84,6 +87,15 @@ namespace WorldboxAccessories
                 return;
             }
 
+            // 防止同一帧内旧按钮与重建后的新按钮同时收到点击，导致重复佩戴/卸下
+            if (Time.frameCount == _lastClickFrame && _lastClickAsset == asset.id)
+            {
+                return;
+            }
+
+            _lastClickFrame = Time.frameCount;
+            _lastClickAsset = asset.id;
+
             if (editor.actor.getAccessory(asset.id) != null)
             {
                 editor.actor.removeAccessory(asset.id);
@@ -97,6 +109,7 @@ namespace WorldboxAccessories
                 }
             }
 
+            editor.RefreshSlotsAndStates();
             ActorAccessoryEditor.RefreshAllEditors();
         }
     }

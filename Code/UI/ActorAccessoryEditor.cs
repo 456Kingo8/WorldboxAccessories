@@ -40,6 +40,7 @@ namespace WorldboxAccessories
 
             Transform existing = content.Find("content_accessory_editor");
             ActorAccessoryEditor editor;
+            bool isNew = false;
             if (existing == null)
             {
                 GameObject page = AccessoryUiCore.CreateUIObject("content_accessory_editor", content);
@@ -73,6 +74,7 @@ namespace WorldboxAccessories
                 editor.ApplyPageWidth();
                 editor.BuildPage(window, content);
                 _open.Add(editor);
+                isNew = true;
             }
             else
             {
@@ -90,6 +92,7 @@ namespace WorldboxAccessories
                     editor.ApplyPageWidth();
                     editor.BuildPage(window, content);
                     _open.Add(editor);
+                    isNew = true;
                 }
                 else if (editor._contentRect == null)
                 {
@@ -104,9 +107,19 @@ namespace WorldboxAccessories
                 }
             }
 
+            Actor previousActor = editor.actor;
             editor._window = window;
             editor.actor = window.actor;
-            editor.Rebuild();
+            if (isNew || previousActor != editor.actor)
+            {
+                editor.Rebuild();
+            }
+            else
+            {
+                // 佩戴/卸下引起的刷新不重建条目按钮，避免点击过程中销毁当前按钮
+                editor.RefreshSlotsAndStates();
+            }
+
             return editor;
         }
 
@@ -292,6 +305,13 @@ namespace WorldboxAccessories
         internal void RefreshForDisplay()
         {
             Rebuild();
+        }
+
+        /// <summary>轻量刷新：仅重建上方栏位与按钮状态，不重建条目按钮。</summary>
+        internal void RefreshSlotsAndStates()
+        {
+            RefreshSlots();
+            RefreshStates();
         }
 
         /// <summary>打开饰品编辑器页签。</summary>
