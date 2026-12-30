@@ -12,8 +12,9 @@ namespace WorldboxAccessories
         private Image _background;
         private TipButton _tip;
 
-        private static int _lastClickFrame = -1;
+        private static float _lastClickTime = -10f;
         private static string _lastClickAsset;
+        private static bool _processing;
 
         internal void Init(ActorAccessoryEditor pEditor, AccessoryAsset pAsset)
         {
@@ -87,30 +88,42 @@ namespace WorldboxAccessories
                 return;
             }
 
-            // 防止同一帧内旧按钮与重建后的新按钮同时收到点击，导致重复佩戴/卸下
-            if (Time.frameCount == _lastClickFrame && _lastClickAsset == asset.id)
+            // 防止旧按钮与重建后的新按钮在同一/相邻帧同时收到点击，导致重复佩戴/卸下
+            float now = Time.unscaledTime;
+            if (_processing || (_lastClickAsset == asset.id && now - _lastClickTime < 0.2f))
             {
+                ModLog.Info("editor click ignored as duplicate: " + asset.id);
                 return;
             }
 
-            _lastClickFrame = Time.frameCount;
+            _processing = true;
             _lastClickAsset = asset.id;
-
-            if (editor.actor.getAccessory(asset.id) != null)
+            _lastClickTime = now;
+            try
             {
-                editor.actor.removeAccessory(asset.id);
-            }
-            else
-            {
-                Accessory added = editor.actor.addAccessory(asset.id);
-                if (added == null)
+                bool equipped = editor.actor.getAccessory(asset.id) != null;
+                ModLog.Info("editor click: " + asset.id + " equippedBefore=" + equipped);
+                if (equipped)
                 {
-                    ModLog.Warning("editor equip failed (asset=" + asset.id + ", actor=" + editor.actor.data.id + ")");
+                    editor.actor.removeAccessory(asset.id);
                 }
-            }
+                else
+                {
+                    Accessory added = editor.actor.addAccessory(asset.id);
+                    if (added == null)
+                    {
+                        ModLog.Warning("editor equip failed (asset=" + asset.id + ", actor=" + editor.actor.data.id + ")");
+                    }
+                }
 
-            editor.RefreshSlotsAndStates();
-            ActorAccessoryEditor.RefreshAllEditors();
+                ModLog.Info("editor click done: " + asset.id + " equippedAfter=" + (editor.actor.getAccessory(asset.id) != null));
+                editor.RefreshSlotsAndStates();
+                ActorAccessoryEditor.RefreshAllEditors();
+            }
+            finally
+            {
+                _processing = false;
+            }
         }
     }
 }

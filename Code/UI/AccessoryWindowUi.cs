@@ -558,7 +558,7 @@ namespace WorldboxAccessories
             cellRect.anchorMax = new Vector2(0f, 1f);
             cellRect.pivot = new Vector2(0f, 1f);
             cellRect.anchoredPosition = new Vector2(x, y);
-            cellRect.sizeDelta = new Vector2(36f, 36f);
+            cellRect.sizeDelta = new Vector2(28f, 28f);
 
             AccessoryAsset asset = accessory != null ? accessory.asset : null;
             Color bgColor = accessory != null
@@ -611,6 +611,12 @@ namespace WorldboxAccessories
                     icon.preserveAspect = true;
                 }
             }
+
+            // TipButton.Start 需要同一对象上有 Button（或 Slider）才会挂接 hover tooltip
+            Button cellButton = cellGo.AddComponent<Button>();
+            cellButton.targetGraphic = bg;
+            cellButton.transition = Selectable.Transition.None;
+            cellButton.onClick.AddListener(() => { });
 
             TipButton tip = cellGo.AddComponent<TipButton>();
             if (asset != null)
