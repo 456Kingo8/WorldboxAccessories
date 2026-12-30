@@ -15,6 +15,7 @@ namespace WorldboxAccessories
             // 初始化顺序：注册表（种类 → 分组 → 饰品）→ Harmony 补丁；UI 补丁在后续阶段接入
             AccessoryRegistries.EnsureInitialized();
             AccessoryPatches.Initialize();
+            AccessoryTooltips.Initialize();
             AccessoryAPI.IsReady = true;
 
             ModLog.Info("WorldboxAccessories ready");

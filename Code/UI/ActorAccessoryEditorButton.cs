@@ -65,10 +65,9 @@ namespace WorldboxAccessories
             }
 
             _tip = gameObject.AddComponent<TipButton>();
-            _tip.textOnClick = asset.name;
-            _tip.textOnClickDescription = asset.description;
-            string statsText = AccessoryUiCore.FormatBaseStats(asset);
-            _tip.text_description_2 = string.IsNullOrEmpty(statsText) ? asset.type : asset.type + "\n" + statsText;
+            AccessoryAsset tipAsset = asset;
+            GameObject tipHost = gameObject;
+            _tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset);
 
             RefreshState();
         }
