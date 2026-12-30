@@ -60,8 +60,14 @@ namespace WorldboxAccessories
 
             editor.actor = window.actor;
             editor._pendingFocusAssetId = assetId;
-            editor.RefreshForDisplay();
+
+            // 先切换到饰品编辑器页签（激活页内容节点），激活后再启动滚动协程
             AccessoryWindowUi.ShowAccessoryEditorTab(window);
+            if (editor != null && editor.gameObject != null && editor.gameObject.activeInHierarchy && editor._pendingFocusAssetId != null)
+            {
+                editor.StartCoroutine(editor.ScrollToAssetCoroutine(editor._pendingFocusAssetId));
+                editor._pendingFocusAssetId = null;
+            }
         }
 
         private System.Collections.IEnumerator ScrollToAssetCoroutine(string assetId)
@@ -417,7 +423,7 @@ namespace WorldboxAccessories
         internal void RefreshForDisplay()
         {
             Rebuild();
-            if (!string.IsNullOrEmpty(_pendingFocusAssetId))
+            if (!string.IsNullOrEmpty(_pendingFocusAssetId) && gameObject != null && gameObject.activeInHierarchy)
             {
                 string assetId = _pendingFocusAssetId;
                 _pendingFocusAssetId = null;
