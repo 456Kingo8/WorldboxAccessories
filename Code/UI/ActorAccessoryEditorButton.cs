@@ -68,8 +68,8 @@ namespace WorldboxAccessories
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = Vector2.zero;
-                    rect.offsetMax = Vector2.zero;
+                    rect.offsetMin = new Vector2(1f, 1f);
+                    rect.offsetMax = new Vector2(-1f, -1f);
                     iconImage = iconGo.AddComponent<Image>();
                     iconImage.sprite = iconSprite;
                     iconImage.raycastTarget = false;
@@ -92,13 +92,15 @@ namespace WorldboxAccessories
                 outlineImage.raycastTarget = false;
                 _outline = outlineGo.AddComponent<IconOutline>();
                 _outline.parent_image = iconImage;
+                FadeInOutAnimation fade = outlineGo.GetComponent<FadeInOutAnimation>();
+                if (fade != null)
+                {
+                    UnityEngine.Object.Destroy(fade);
+                }
+
                 outlineGo.SetActive(false);
             }
 
-            if (_selectedIcon != null)
-            {
-                _selectedIcon.transform.SetAsLastSibling();
-            }
 
             if (GetComponent<CanvasGroup>() == null)
             {
@@ -167,6 +169,7 @@ namespace WorldboxAccessories
                     Color selectorColor = ColorStyleLibrary.m != null
                         ? ColorStyleLibrary.m.getSelectorColor()
                         : new Color(1f, 0.9f, 0.5f, 1f);
+                    selectorColor.a = 1f;
                     _selectedIcon.color = selectorColor;
                 }
             }
@@ -184,6 +187,13 @@ namespace WorldboxAccessories
                     else
                     {
                         _outline.gameObject.SetActive(true);
+                    }
+
+                    // 原版 IconOutline 会附加 FadeInOutAnimation 导致边框闪烁渐变，这里禁用
+                    FadeInOutAnimation fade = _outline.GetComponent<FadeInOutAnimation>();
+                    if (fade != null && fade.enabled)
+                    {
+                        fade.enabled = false;
                     }
                 }
                 else

@@ -570,7 +570,7 @@ namespace WorldboxAccessories
                 cell.typeId = entry.typeId;
                 cell.slot = entry.slot;
                 cell.accessory = entry.accessory;
-                x += 22f; // 20 格 + 2 像素空隙（一行 9 个）
+                x += 23f; // 20 格 + 3 像素空隙（一行 9 个）
             }
         }
 

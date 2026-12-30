@@ -26,7 +26,8 @@ namespace WorldboxAccessories
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
         private const float CELL_SIZE = 20f;
-        private const float CELL_STEP = 22f;     // 20 格 + 2 像素空隙（一行 9 个）
+        private const float CELL_GAP = 3f;
+        private const float CELL_STEP = 23f;     // 20 格 + 3 像素空隙（一行 9 个）
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
         private readonly Dictionary<string, List<string>> _savedGroupOrder = new Dictionary<string, List<string>>();
@@ -384,7 +385,7 @@ namespace WorldboxAccessories
 
             SortByOrder(types, t => t.order);
 
-            int perRow = Mathf.Max(1, (int)(INNER_WIDTH / CELL_STEP));
+            int perRow = Mathf.Max(1, (int)((INNER_WIDTH + CELL_GAP) / CELL_STEP));
             int index = 0;
             for (int t = 0; t < types.Count; t++)
             {
@@ -427,7 +428,7 @@ namespace WorldboxAccessories
             }
 
             int rows = index == 0 ? 0 : (index + perRow - 1) / perRow;
-            float height = rows == 0 ? 0f : rows * CELL_SIZE + (rows - 1) * 2f;
+            float height = rows == 0 ? 0f : rows * CELL_SIZE + (rows - 1) * CELL_GAP;
             _slotsRoot.gameObject.SetActive(rows > 0);
             if (_slotsLayout != null)
             {
