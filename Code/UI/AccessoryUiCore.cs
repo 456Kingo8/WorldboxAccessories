@@ -151,7 +151,7 @@ namespace WorldboxAccessories
             return fallback;
         }
 
-        internal static void SetLayoutElement(GameObject go, float preferredWidth, float preferredHeight)
+        internal static LayoutElement SetLayoutElement(GameObject go, float preferredWidth, float preferredHeight)
         {
             LayoutElement element = go.GetComponent<LayoutElement>();
             if (element == null)
@@ -163,6 +163,7 @@ namespace WorldboxAccessories
             element.preferredHeight = preferredHeight;
             element.minWidth = preferredWidth;
             element.minHeight = preferredHeight;
+            return element;
         }
 
         internal static void ClearChildren(Transform parent)

@@ -55,7 +55,6 @@ namespace WorldboxAccessories
         private int _builtSignature;
 
         private AccessorySlotCell _dragging;
-        private GameObject _editButtonGo;
         private LocalizedText _toggleSideLabel;
 
         private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
@@ -140,6 +139,7 @@ namespace WorldboxAccessories
                 ui = root.AddComponent<AccessoryWindowUi>();
                 ui.window = window;
                 ui.EnsureSideButtons();
+                ui.EnsureAccessoryTab();
 
                 int windowId = window.GetInstanceID();
                 if (_loggedWindows.Add(windowId))
@@ -152,6 +152,7 @@ namespace WorldboxAccessories
             }
 
             ui.Refresh();
+            ui.EnsureAccessoryTab();
         }
 
         /// <summary>在窗口 Content 下查找本地化 key 为 ui_general:overview（概况）的区块节点。</summary>
@@ -219,31 +220,12 @@ namespace WorldboxAccessories
             return path;
         }
 
-        /// <summary>在人物窗口左侧放置编辑入口（正方形按钮）与其下方的模式切换按钮，避免遮挡标题文字。</summary>
+        /// <summary>在人物窗口左侧放置模式切换按钮，避免遮挡标题文字。</summary>
         private void EnsureSideButtons()
         {
             if (window == null)
             {
                 return;
-            }
-
-            if (_editButtonGo == null)
-            {
-                Button edit = AccessoryUiCore.CreateButton(window.transform, "AccessoryEditorButton", "accessory.editor.open", AccessoryUiCore.SPRITE_BUTTON, 9, () =>
-                {
-                    if (window != null && window.actor != null)
-                    {
-                        ActorAccessoryEditor.Toggle(window.actor, window.transform);
-                    }
-                });
-                _editButtonGo = edit.gameObject;
-                RectTransform rect = edit.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0f, 0.5f);
-                rect.anchorMax = new Vector2(0f, 0.5f);
-                rect.pivot = new Vector2(1f, 0.5f);
-                rect.anchoredPosition = new Vector2(-10f, 18f);
-                rect.sizeDelta = new Vector2(32f, 32f);
-                edit.transform.SetAsLastSibling();
             }
 
             if (_toggleSideLabel == null)
@@ -252,7 +234,6 @@ namespace WorldboxAccessories
                 Button toggle = AccessoryUiCore.CreateButton(window.transform, "AccessoryModeButton", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
                 {
                     ShowAllSlots = !ShowAllSlots;
-                    Refresh();
                     if (window != null)
                     {
                         AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
@@ -266,12 +247,201 @@ namespace WorldboxAccessories
                 rect.anchorMin = new Vector2(0f, 0.5f);
                 rect.anchorMax = new Vector2(0f, 0.5f);
                 rect.pivot = new Vector2(1f, 0.5f);
-                rect.anchoredPosition = new Vector2(-10f, -16f);
+                rect.anchoredPosition = new Vector2(-10f, 0f);
                 rect.sizeDelta = new Vector2(84f, 24f);
                 toggle.transform.SetAsLastSibling();
                 _toggleSideLabel = toggle.GetComponentInChildren<LocalizedText>(true);
                 TipButton tip = toggle.gameObject.AddComponent<TipButton>();
                 tip.textOnClick = "accessory.window.toggle_tooltip";
+            }
+        }
+
+        /// <summary>注册饰品编辑器页签：克隆原版 traits 页签并挂入 WindowMetaTabButtonsContainer。</summary>
+        private void EnsureAccessoryTab()
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            WindowMetaTab template = window._button_trait_editor;
+            if (template == null)
+            {
+                return;
+            }
+
+            WindowMetaTabButtonsContainer container = template.container;
+            if (container == null)
+            {
+                container = window.GetComponentInChildren<WindowMetaTabButtonsContainer>(true);
+            }
+
+            if (container == null)
+            {
+                return;
+            }
+
+            Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
+            if (content == null)
+            {
+                return;
+            }
+
+            ActorAccessoryEditor editor = ActorAccessoryEditor.EnsurePage(window, content);
+            if (editor == null)
+            {
+                return;
+            }
+
+            Transform page = editor.transform;
+
+            // 饰品栏位区块归属主内容页签，切换页签时随主内容一起隐藏/显示
+            WindowMetaTab mainTab = container.tab_default;
+            if (mainTab != null && mainTab.tab_elements != null && !mainTab.tab_elements.Contains(transform))
+            {
+                mainTab.tab_elements.Add(transform);
+            }
+
+            Transform tabsParent = template.transform.parent;
+            Transform existing = tabsParent != null ? tabsParent.Find("AccessoryTab") : null;
+            if (existing == null && tabsParent != null)
+            {
+                GameObject tabGo = UnityEngine.Object.Instantiate(template.gameObject, tabsParent, false);
+                tabGo.name = "AccessoryTab";
+                tabGo.SetActive(true);
+                existing = tabGo.transform;
+            }
+
+            if (existing == null)
+            {
+                return;
+            }
+
+            WindowMetaTab tab = existing.GetComponent<WindowMetaTab>();
+            if (tab == null)
+            {
+                return;
+            }
+
+            tab.container = container;
+            if (tab.tab_elements == null)
+            {
+                tab.tab_elements = new List<Transform>();
+            }
+
+            tab.tab_elements.Clear();
+            if (tab.tab_action == null)
+            {
+                tab.tab_action = new WindowMetaTabEvent();
+            }
+            else
+            {
+                tab.tab_action.RemoveAllListeners();
+            }
+
+            WindowMetaTabButtonsContainer captured = container;
+            tab.tab_action.AddListener(t =>
+            {
+                if (captured != null && t != null)
+                {
+                    captured.showTab(t);
+                }
+            });
+
+            if (tab._canvas_group == null)
+            {
+                tab._canvas_group = existing.GetComponent<CanvasGroup>();
+                if (tab._canvas_group == null)
+                {
+                    tab._canvas_group = existing.gameObject.AddComponent<CanvasGroup>();
+                }
+            }
+
+            LocalizedText[] texts = existing.GetComponentsInChildren<LocalizedText>(true);
+            for (int i = 0; i < texts.Length; i++)
+            {
+                if (texts[i] != null)
+                {
+                    texts[i].setKeyAndUpdate("accessory.editor.title");
+                }
+            }
+
+            TipButton tip = existing.GetComponent<TipButton>();
+            if (tip != null)
+            {
+                tip.textOnClick = "accessory.editor.title";
+                tip.textOnClickDescription = "accessory.editor.description";
+            }
+
+            if (!container._tabs.Contains(tab))
+            {
+                container._tabs.Add(tab);
+            }
+
+            if (tab.tab_elements.Count == 0)
+            {
+                container.addTabContent(tab, page);
+            }
+
+            container.refillTabsWithContent();
+
+            if (!container.isActiveTab(tab))
+            {
+                page.gameObject.SetActive(false);
+            }
+
+            if (mainTab != null)
+            {
+                bool mainActive = container.isActiveTab(mainTab);
+                if (!mainActive)
+                {
+                    gameObject.SetActive(false);
+                }
+                else if (!gameObject.activeSelf)
+                {
+                    gameObject.SetActive(true);
+                    Refresh();
+                }
+            }
+        }
+
+        internal static void ShowAccessoryEditorTab(UnitWindow window)
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
+            if (ui != null)
+            {
+                ui.EnsureAccessoryTab();
+            }
+
+            WindowMetaTabButtonsContainer container = null;
+            if (window._button_trait_editor != null)
+            {
+                container = window._button_trait_editor.container;
+            }
+
+            if (container == null)
+            {
+                container = window.GetComponentInChildren<WindowMetaTabButtonsContainer>(true);
+            }
+
+            if (container == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < container._tabs.Count; i++)
+            {
+                WindowMetaTab tab = container._tabs[i];
+                if (tab != null && tab.gameObject.name == "AccessoryTab")
+                {
+                    container.showTab(tab);
+                    return;
+                }
             }
         }
 
