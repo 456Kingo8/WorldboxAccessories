@@ -13,8 +13,6 @@ namespace WorldboxAccessories
 
         private Image _background;
         private Image _iconImage;
-        private Image _selectedIcon;
-        private Image[] _selectedBorderLines;
         private IconOutline _outline;
         private TipButton _tip;
 
@@ -39,23 +37,6 @@ namespace WorldboxAccessories
             Button button = gameObject.AddComponent<Button>();
             button.targetGraphic = _background;
             button.onClick.AddListener(OnLeftClick);
-
-            // 选中边框线：仅绘制外圈 1px 边线（不再使用绿色填充背景）
-            GameObject selectedGo = AccessoryUiCore.CreateUIObject("SelectedIcon", transform);
-            RectTransform selectedRect = selectedGo.GetComponent<RectTransform>();
-            selectedRect.anchorMin = Vector2.zero;
-            selectedRect.anchorMax = Vector2.one;
-            selectedRect.offsetMin = Vector2.zero;
-            selectedRect.offsetMax = Vector2.zero;
-            _selectedIcon = selectedGo.AddComponent<Image>();
-            _selectedIcon.color = new Color(0f, 0f, 0f, 0f);
-            _selectedIcon.raycastTarget = false;
-            _selectedBorderLines = new Image[4];
-            _selectedBorderLines[0] = CreateBorderLine(selectedGo.transform, "Top", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), new Vector2(0f, 0f));
-            _selectedBorderLines[1] = CreateBorderLine(selectedGo.transform, "Bottom", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 1f));
-            _selectedBorderLines[2] = CreateBorderLine(selectedGo.transform, "Left", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f));
-            _selectedBorderLines[3] = CreateBorderLine(selectedGo.transform, "Right", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-1f, 0f), new Vector2(0f, 0f));
-            selectedGo.SetActive(false);
 
             Image iconImage = null;
             if (!string.IsNullOrEmpty(asset.path_icon))
@@ -140,19 +121,6 @@ namespace WorldboxAccessories
             RefreshState();
         }
 
-        private static Image CreateBorderLine(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
-        {
-            GameObject go = AccessoryUiCore.CreateUIObject(name, parent);
-            RectTransform rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.offsetMin = offsetMin;
-            rect.offsetMax = offsetMax;
-            Image img = go.AddComponent<Image>();
-            img.raycastTarget = false;
-            return img;
-        }
-
         internal void RefreshState()
         {
             if (editor == null || editor.actor == null || asset == null)
@@ -208,25 +176,6 @@ namespace WorldboxAccessories
                 }
             }
 
-            // 外层边框线：选中/已佩戴时显示 1px 边线
-            if (_selectedIcon != null)
-            {
-                _selectedIcon.gameObject.SetActive(equipped);
-                if (equipped && _selectedBorderLines != null)
-                {
-                    Color selectorColor = ColorStyleLibrary.m != null
-                        ? ColorStyleLibrary.m.getSelectorColor()
-                        : new Color(1f, 0.9f, 0.5f, 1f);
-                    selectorColor.a = 1f;
-                    for (int i = 0; i < _selectedBorderLines.Length; i++)
-                    {
-                        if (_selectedBorderLines[i] != null)
-                        {
-                            _selectedBorderLines[i].color = selectorColor;
-                        }
-                    }
-                }
-            }
         }
 
         public void OnPointerClick(PointerEventData eventData)
