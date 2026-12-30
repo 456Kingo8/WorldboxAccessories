@@ -457,6 +457,12 @@ namespace WorldboxAccessories
                 headerTextRect.offsetMin = Vector2.zero;
                 headerTextRect.offsetMax = Vector2.zero;
 
+                // 参考原版标题文字阴影
+                Shadow headerShadow = headerText.gameObject.AddComponent<Shadow>();
+                headerShadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+                headerShadow.effectDistance = new Vector2(1f, -1f);
+                headerShadow.useGraphicAlpha = true;
+
                 totalHeight += 22f + 4f;
 
                 if (inGroup.Count == 0)
