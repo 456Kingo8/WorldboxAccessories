@@ -14,5 +14,6 @@
     "accessory.rarity_legendary": "传奇饰品",
     "accessory.durability_infinite": "无限",
     "accessory.max_repeat": "最大佩戴数",
-    "accessory.repeat_infinite": "无限"
+    "accessory.repeat_infinite": "无限",
+    "accessory_max_repeat": "最大佩戴数"
 }

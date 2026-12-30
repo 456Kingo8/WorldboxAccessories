@@ -171,6 +171,9 @@ namespace WorldboxAccessories
                 BaseStatsHelper.showBaseStats(pTooltip.stats_description, pTooltip.stats_values, asset.base_stats, true);
             }
 
+            // 属性加成与耐久度之间空一行
+            pTooltip.addLineBreak();
+
             // 耐久度：参考装备 tooltip，在属性加成之后以数值行写出
             if (asset.durability > 0)
             {
@@ -213,7 +216,9 @@ namespace WorldboxAccessories
                 repeatValue = worn + "/" + repeatInfinite;
             }
 
-            pTooltip.addLineText("accessory.max_repeat", repeatValue, null, false, true, 21);
+            // addLineText 的 Localize 会把 '.' 转 '_'，因此先按本地化键取文本再以原文写入
+            string repeatLabel = LocalizedTextManager.getText("accessory.max_repeat", pTooltip.description, false);
+            pTooltip.addLineText(repeatLabel, repeatValue, null, false, false, 21);
         }
 
         private static string GetRarityLabelKey(Rarity pRarity)

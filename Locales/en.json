@@ -14,5 +14,6 @@
     "accessory.rarity_legendary": "Legendary Accessory",
     "accessory.durability_infinite": "Infinite",
     "accessory.max_repeat": "Max Worn",
-    "accessory.repeat_infinite": "Infinite"
+    "accessory.repeat_infinite": "Infinite",
+    "accessory_max_repeat": "Max Worn"
 }
