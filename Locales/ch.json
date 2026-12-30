@@ -7,5 +7,9 @@
     "accessory.window.toggle_tooltip": "切換顯示所有欄位 / 僅已佩戴",
     "accessory.editor.open": "編輯",
     "accessory.editor.description": "左鍵佩戴 1 件，右鍵卸下 1 件",
-    "accessory.editor.close": "關閉"
+    "accessory.editor.close": "關閉",
+    "accessory.rarity_common": "普通飾品",
+    "accessory.rarity_rare": "稀有飾品",
+    "accessory.rarity_epic": "史詩飾品",
+    "accessory.rarity_legendary": "傳奇飾品"
 }

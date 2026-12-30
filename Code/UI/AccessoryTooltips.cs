@@ -5,12 +5,13 @@ namespace WorldboxAccessories
 {
     /// <summary>
     /// 饰品 tooltip：注册独立 tooltip 类型，复用原版 traits 的 tooltip 预制体与渲染格式
-    /// （名称/稀有度着色、图标、星级、描述、底部说明与 BaseStats 数值栏）。
+    /// （名称/稀有度着色、图标、星级、描述、底部说明、BaseStats 数值栏与耐久度行）。
     /// </summary>
     internal static class AccessoryTooltips
     {
         internal const string TOOLTIP_TYPE = "accessory";
         private const string DATA_KEY = "accessory_asset_id";
+        private const string DURABILITY_KEY = "accessory_durability";
 
         internal static void Initialize()
         {
@@ -34,7 +35,7 @@ namespace WorldboxAccessories
             AssetManager.tooltips.add(asset);
         }
 
-        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset)
+        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset, int pCurrentDurability = -1)
         {
             if (pHost == null || pAsset == null)
             {
@@ -53,6 +54,11 @@ namespace WorldboxAccessories
             }
 
             data.custom_data_string.dict[DATA_KEY] = pAsset.id;
+            if (pCurrentDurability >= 0)
+            {
+                data.custom_data_string.dict[DURABILITY_KEY] = pCurrentDurability.ToString();
+            }
+
             Tooltip.show(pHost, TOOLTIP_TYPE, data);
         }
 
@@ -83,15 +89,14 @@ namespace WorldboxAccessories
             pTooltip.name.text = LocalizedTextManager.getText(asset.name, pTooltip.name, false);
             pTooltip.name.color = rarityColor;
 
-            // 稀有度文字与星级
+            // 稀有度文字与星级（使用“饰品”本地化文案，不再显示“特质”）
             Transform rarityTextTransform = root.Find("Icon and Info/Background/Rarity Type/Rarity Text");
             if (rarityTextTransform != null)
             {
                 Text rarityText = rarityTextTransform.GetComponent<Text>();
                 if (rarityText != null)
                 {
-                    RarityAsset rarityAsset = RarityExtensions.getAsset(rarity);
-                    rarityText.text = LocalizedTextManager.getText(rarityAsset != null ? rarityAsset.getLocaleID() : "", rarityText, false);
+                    rarityText.text = LocalizedTextManager.getText(GetRarityLabelKey(rarity), rarityText, false);
                     rarityText.color = rarityColor;
                 }
             }
@@ -99,6 +104,7 @@ namespace WorldboxAccessories
             Transform starsTransform = root.Find("Icon and Info/Background/Rarity Type/Rarity Stars");
             if (starsTransform != null)
             {
+                // 与原版 trait tooltip 一致：已点亮为 #313131，未点亮为黑色
                 int level = (int)rarity;
                 for (int i = 0; i < starsTransform.childCount; i++)
                 {
@@ -108,7 +114,7 @@ namespace WorldboxAccessories
                         continue;
                     }
 
-                    star.color = i <= level ? rarityColor : new Color(0.19f, 0.19f, 0.19f, 1f);
+                    star.color = i <= level ? new Color(0.19f, 0.19f, 0.19f, 1f) : Color.black;
                 }
             }
 
@@ -146,9 +152,9 @@ namespace WorldboxAccessories
                 }
             }
 
-            // 描述与底部说明
+            // 描述与底部说明（颜色参数与原版 trait tooltip 一致传 null）
             string description = LocalizedTextManager.getText(asset.description, pTooltip.description, false);
-            pTooltip.setDescription(description, "#FFFFFF");
+            pTooltip.setDescription(description, null);
 
             string extra = "";
             AccessoryTypeAsset type = AccessoryTypeAssetLibrary.instance.get(asset.type);
@@ -157,17 +163,40 @@ namespace WorldboxAccessories
                 extra = LocalizedTextManager.getText(type.name, pTooltip.description, false);
             }
 
-            if (asset.durability > 0)
-            {
-                extra += (extra.Length > 0 ? " / " : "") + "durability " + asset.durability;
-            }
-
-            pTooltip.setBottomDescription(extra, "#B8B8B8");
+            pTooltip.setBottomDescription(extra, null);
 
             // 属性加成：复用原版 BaseStats 数值栏渲染
             if (asset.base_stats != null)
             {
                 BaseStatsHelper.showBaseStats(pTooltip.stats_description, pTooltip.stats_values, asset.base_stats, true);
+            }
+
+            // 耐久度：参考装备 tooltip，在属性加成之后以数值行写出
+            if (asset.durability > 0)
+            {
+                int current = asset.durability;
+                string durText;
+                if (pData.custom_data_string.dict.TryGetValue(DURABILITY_KEY, out durText))
+                {
+                    int parsed;
+                    if (int.TryParse(durText, out parsed))
+                    {
+                        current = parsed;
+                    }
+                }
+
+                pTooltip.addLineText("durability", current + "/" + asset.durability, null, false, true, 21);
+            }
+        }
+
+        private static string GetRarityLabelKey(Rarity pRarity)
+        {
+            switch (pRarity)
+            {
+                case Rarity.R1_Rare: return "accessory.rarity_rare";
+                case Rarity.R2_Epic: return "accessory.rarity_epic";
+                case Rarity.R3_Legendary: return "accessory.rarity_legendary";
+                default: return "accessory.rarity_common";
             }
         }
     }

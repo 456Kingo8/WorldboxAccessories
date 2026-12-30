@@ -665,7 +665,8 @@ namespace WorldboxAccessories
                 // 原版 trait 风格 tooltip（复用 tooltips/tooltip_trait 预制体格式）
                 AccessoryAsset tipAsset = asset;
                 GameObject tipHost = cellGo;
-                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset);
+                int tipDurability = accessory != null && !accessory.is_infinite_durability ? accessory.durability : -1;
+                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, tipDurability);
             }
             else if (typeAsset != null)
             {

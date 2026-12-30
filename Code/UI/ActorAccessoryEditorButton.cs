@@ -67,7 +67,20 @@ namespace WorldboxAccessories
             _tip = gameObject.AddComponent<TipButton>();
             AccessoryAsset tipAsset = asset;
             GameObject tipHost = gameObject;
-            _tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset);
+            _tip.hoverAction = () =>
+            {
+                int current = -1;
+                if (editor != null && editor.actor != null)
+                {
+                    Accessory worn = editor.actor.getAccessory(tipAsset.id);
+                    if (worn != null && !worn.is_infinite_durability)
+                    {
+                        current = worn.durability;
+                    }
+                }
+
+                AccessoryTooltips.ShowFor(tipHost, tipAsset, current);
+            };
 
             RefreshState();
         }
