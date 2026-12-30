@@ -559,13 +559,24 @@ namespace WorldboxAccessories
 
             gameObject.SetActive(true);
 
+            const int slotsPerRow = 9;
+            int totalRows = (entries.Count + slotsPerRow - 1) / slotsPerRow;
+            float rootHeight = 48f + (totalRows - 1) * 23f;
+
             RectTransform rootRect = transform as RectTransform;
             if (rootRect != null)
             {
-                rootRect.sizeDelta = new Vector2(214f, 68f);
+                rootRect.sizeDelta = new Vector2(214f, rootHeight);
             }
 
-            // 标题：与原版“概况”标题居中对齐
+            LayoutElement rootLayout = GetComponent<LayoutElement>();
+            if (rootLayout != null)
+            {
+                rootLayout.preferredHeight = rootHeight;
+                rootLayout.minHeight = rootHeight;
+            }
+
+            // 标题：与原版“概况”标题居中对齐，并带同款阴影
             LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.window.title", 12, TextAnchor.MiddleCenter, Color.white);
             RectTransform titleRect = title.GetComponent<RectTransform>();
             titleRect.anchorMin = new Vector2(0f, 1f);
@@ -573,19 +584,23 @@ namespace WorldboxAccessories
             titleRect.pivot = new Vector2(0.5f, 1f);
             titleRect.anchoredPosition = new Vector2(0f, 0f);
             titleRect.sizeDelta = new Vector2(0f, 22f);
+            Shadow titleShadow = title.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            titleShadow.effectDistance = new Vector2(1.4f, -1.2f);
+            titleShadow.useGraphicAlpha = true;
 
-            // 仅渲染已佩戴饰品，槽位贴图直接相连（无间隔、无分隔栏）
-            float x = 4f;
+            // 仅渲染已佩戴饰品：20 格 + 3 像素空隙，每行 9 个自动换行
             for (int i = 0; i < entries.Count; i++)
             {
                 SlotEntry entry = entries[i];
-                GameObject cellGo = CreateSlotCell(transform, entry.typeAsset, entry.typeId, entry.slot, entry.accessory, x, -27f, actor, window);
+                float x = 4f + (i % slotsPerRow) * 23f;
+                float y = -27f - (i / slotsPerRow) * 23f;
+                GameObject cellGo = CreateSlotCell(transform, entry.typeAsset, entry.typeId, entry.slot, entry.accessory, x, y, actor, window);
                 AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
                 cell.owner = this;
                 cell.typeId = entry.typeId;
                 cell.slot = entry.slot;
                 cell.accessory = entry.accessory;
-                x += 23f; // 20 格 + 3 像素空隙（一行 9 个）
             }
         }
 
