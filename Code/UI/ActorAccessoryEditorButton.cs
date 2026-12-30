@@ -102,7 +102,6 @@ namespace WorldboxAccessories
             try
             {
                 bool equipped = editor.actor.getAccessory(asset.id) != null;
-                ModLog.Info("editor click: " + asset.id + " equippedBefore=" + equipped);
                 if (equipped)
                 {
                     editor.actor.removeAccessory(asset.id);
@@ -116,7 +115,6 @@ namespace WorldboxAccessories
                     }
                 }
 
-                ModLog.Info("editor click done: " + asset.id + " equippedAfter=" + (editor.actor.getAccessory(asset.id) != null));
                 editor.RefreshSlotsAndStates();
                 ActorAccessoryEditor.RefreshAllEditors();
             }

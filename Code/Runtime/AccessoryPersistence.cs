@@ -91,6 +91,17 @@ namespace WorldboxAccessories
             }
         }
 
+        /// <summary>运行期状态已建立（创建组件/写入存档后），不再从存档恢复。</summary>
+        internal static void MarkInitialized(Actor actor)
+        {
+            if (actor == null)
+            {
+                return;
+            }
+
+            GetState(actor).restored = true;
+        }
+
         internal static bool IsValidCustomDataKey(string key)
         {
             return !string.IsNullOrEmpty(key) && key.Length <= MAX_DATA_KEY_LENGTH;
@@ -204,6 +215,12 @@ namespace WorldboxAccessories
                         }
 
                         AccessoryRuntime.EnsureUidCounter(entry.uid + 1);
+                        if (HasRuntimeUid(actor, entry.uid))
+                        {
+                            ModLog.Warning("skip accessory entry with existing uid " + entry.uid + " on actor " + actor.data.id);
+                            continue;
+                        }
+
                         AccessoryAsset asset = AccessoryAssetLibrary.instance.get(entry.asset);
                         AccessoryTypeAsset typeAsset = asset != null ? AccessoryTypeAssetLibrary.instance.get(asset.type) : null;
                         if (asset == null || typeAsset == null)
@@ -292,6 +309,34 @@ namespace WorldboxAccessories
             }
         }
 
+        private static bool HasRuntimeUid(Actor actor, long uid)
+        {
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
+            if (comp == null)
+            {
+                return false;
+            }
+
+            List<Accessory> all = comp.AllAccessories();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].uid == uid)
+                {
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < comp.sealed_list.Count; i++)
+            {
+                if (comp.sealed_list[i].uid == uid)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static bool IsValidEntry(AccessorySaveEntry entry)
         {
             return entry != null && entry.uid > 0 && !string.IsNullOrEmpty(entry.asset);
@@ -337,6 +382,7 @@ namespace WorldboxAccessories
             }
 
             PersistState state = GetState(actor);
+            state.restored = true;
             if (state.locked)
             {
                 return;

@@ -74,6 +74,7 @@ namespace WorldboxAccessories
 
             component = new AccessoryComponent(actor);
             _components.Add(actor, component);
+            AccessoryPersistence.MarkInitialized(actor);
             return component;
         }
 
