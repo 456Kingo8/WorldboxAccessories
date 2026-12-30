@@ -118,7 +118,22 @@ namespace WorldboxAccessories
             {
                 float distance = fromTop - viewportRect.rect.height * 0.5f;
                 distance = Mathf.Clamp(distance, 0f, scrollable);
-                scrollRect.verticalNormalizedPosition = 1f - distance / scrollable;
+                float targetNorm = 1f - distance / scrollable;
+
+                // 参考原版 0.3 秒补间滚动，使用 smoothstep 缓动（加速 → 减速）
+                float startNorm = scrollRect.verticalNormalizedPosition;
+                const float duration = 0.3f;
+                float elapsed = 0f;
+                while (elapsed < duration)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(elapsed / duration);
+                    float eased = t * t * (3f - 2f * t);
+                    scrollRect.verticalNormalizedPosition = Mathf.Lerp(startNorm, targetNorm, eased);
+                    yield return null;
+                }
+
+                scrollRect.verticalNormalizedPosition = targetNorm;
             }
         }
 
