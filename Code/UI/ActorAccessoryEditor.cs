@@ -448,7 +448,7 @@ namespace WorldboxAccessories
                     header.transform,
                     "Name",
                     group.name,
-                    14,
+                    11,
                     TextAnchor.MiddleCenter,
                     AccessoryUiCore.ParseColor(group.color, Color.white));
                 RectTransform headerTextRect = headerText.GetComponent<RectTransform>();
