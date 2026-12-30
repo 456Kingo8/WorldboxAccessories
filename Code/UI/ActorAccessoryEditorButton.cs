@@ -175,6 +175,15 @@ namespace WorldboxAccessories
                         _outline.gameObject.SetActive(true);
                     }
 
+                    // 原版特质图标带透明边，IconOutline 只有部分像素叠加；不透明图标会使轮廓 alpha 过高，
+                    // 这里统一降低透明度以接近原版 trait 的 IconOutline 观感
+                    if (_outline._image != null)
+                    {
+                        Color oc = _outline._image.color;
+                        oc.a = 0.45f;
+                        _outline._image.color = oc;
+                    }
+
                     FadeInOutAnimation fade = _outline.GetComponent<FadeInOutAnimation>();
                     if (fade != null && fade.enabled)
                     {
