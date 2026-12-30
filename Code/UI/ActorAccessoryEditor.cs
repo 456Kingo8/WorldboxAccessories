@@ -29,6 +29,118 @@ namespace WorldboxAccessories
         private const float CELL_STEP = 28f;     // 槽位直接相连，无间隔
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
+        private string _pendingFocusAssetId;
+
+        /// <summary>跳转到饰品编辑器中指定饰品位置（左键点击栏位饰品）。</summary>
+        internal static void FocusAsset(UnitWindow window, string assetId)
+        {
+            if (window == null || string.IsNullOrEmpty(assetId))
+            {
+                return;
+            }
+
+            AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
+            if (ui != null)
+            {
+                ui.EnsureAccessoryTab();
+            }
+
+            Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
+            if (content == null)
+            {
+                return;
+            }
+
+            Transform page = content.Find("content_accessory_editor");
+            ActorAccessoryEditor editor = page != null ? page.GetComponent<ActorAccessoryEditor>() : null;
+            if (editor == null)
+            {
+                return;
+            }
+
+            editor.actor = window.actor;
+            editor._pendingFocusAssetId = assetId;
+            editor.RefreshForDisplay();
+            AccessoryWindowUi.ShowAccessoryEditorTab(window);
+        }
+
+        private System.Collections.IEnumerator ScrollToAssetCoroutine(string assetId)
+        {
+            yield return null;
+            yield return null;
+
+            if (_itemsRoot == null || _window == null)
+            {
+                yield break;
+            }
+
+            GameObject item = FindItemRecursive(_itemsRoot, "Item_" + assetId);
+            if (item == null)
+            {
+                yield break;
+            }
+
+            UnityEngine.UI.ScrollRect scrollRect = null;
+            UnityEngine.UI.ScrollRect[] rects = _window.GetComponentsInChildren<UnityEngine.UI.ScrollRect>(true);
+            for (int i = 0; i < rects.Length; i++)
+            {
+                if (rects[i] != null && rects[i].content != null && item.transform.IsChildOf(rects[i].content))
+                {
+                    scrollRect = rects[i];
+                    break;
+                }
+            }
+
+            if (scrollRect == null)
+            {
+                yield break;
+            }
+
+            Canvas.ForceUpdateCanvases();
+            RectTransform contentRect = scrollRect.content;
+            RectTransform viewportRect = scrollRect.viewport != null ? scrollRect.viewport : scrollRect.transform as RectTransform;
+            if (contentRect == null || viewportRect == null)
+            {
+                yield break;
+            }
+
+            RectTransform targetRect = item.transform as RectTransform;
+            Vector3 local = contentRect.InverseTransformPoint(targetRect.position);
+            float fromTop = contentRect.rect.yMax - local.y;
+            float scrollable = contentRect.rect.height - viewportRect.rect.height;
+            if (scrollable > 0.01f)
+            {
+                float distance = fromTop - viewportRect.rect.height * 0.5f;
+                distance = Mathf.Clamp(distance, 0f, scrollable);
+                scrollRect.verticalNormalizedPosition = 1f - distance / scrollable;
+            }
+        }
+
+        private static string GetGroupIdOf(string assetId)
+        {
+            AccessoryAsset asset = AccessoryAssetLibrary.instance.get(assetId);
+            return asset != null ? asset.group_id : "";
+        }
+
+        private static GameObject FindItemRecursive(Transform root, string name)
+        {
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform child = root.GetChild(i);
+                if (child.name == name)
+                {
+                    return child.gameObject;
+                }
+
+                GameObject found = FindItemRecursive(child, name);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>在人物窗口 Content 下创建/获取饰品编辑器页内容节点。</summary>
         internal static ActorAccessoryEditor EnsurePage(UnitWindow window, Transform content)
@@ -268,7 +380,7 @@ namespace WorldboxAccessories
                     wornBySlot.TryGetValue(slot, out Accessory acc);
                     float x = (index % perRow) * CELL_STEP;
                     float y = -(index / perRow) * CELL_STEP;
-                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, slot, acc, x, y);
+                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, slot, acc, x, y, actor, _window);
                     index++;
                 }
 
@@ -287,7 +399,7 @@ namespace WorldboxAccessories
                 {
                     float x = (index % perRow) * CELL_STEP;
                     float y = -(index / perRow) * CELL_STEP;
-                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, overLimit[i].slot, overLimit[i], x, y);
+                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, overLimit[i].slot, overLimit[i], x, y, actor, _window);
                     index++;
                 }
             }
@@ -305,6 +417,12 @@ namespace WorldboxAccessories
         internal void RefreshForDisplay()
         {
             Rebuild();
+            if (!string.IsNullOrEmpty(_pendingFocusAssetId))
+            {
+                string assetId = _pendingFocusAssetId;
+                _pendingFocusAssetId = null;
+                StartCoroutine(ScrollToAssetCoroutine(assetId));
+            }
         }
 
         /// <summary>轻量刷新：仅重建上方栏位与按钮状态，不重建条目按钮。</summary>

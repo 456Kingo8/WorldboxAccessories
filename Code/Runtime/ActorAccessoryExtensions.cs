@@ -64,6 +64,24 @@ namespace WorldboxAccessories
                 return AccessoryEquipResult.CannotWear;
             }
 
+            if (asset.max_repeat_count >= 0)
+            {
+                int currentCount = 0;
+                IReadOnlyList<Accessory> existing = actor.getAccessories(asset.type);
+                for (int i = 0; i < existing.Count; i++)
+                {
+                    if (existing[i].asset != null && existing[i].asset.id == asset.id)
+                    {
+                        currentCount++;
+                    }
+                }
+
+                if (currentCount >= asset.max_repeat_count)
+                {
+                    return AccessoryEquipResult.RepeatLimitReached;
+                }
+            }
+
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor, true);
             int slot;
             if (explicitSlot.HasValue)

@@ -5,6 +5,31 @@ using UnityEngine.UI;
 
 namespace WorldboxAccessories
 {
+    /// <summary>栏位格子点击：左键跳转到饰品编辑器对应饰品位置；右键取消该栏位饰品。</summary>
+    public class AccessorySlotClick : MonoBehaviour, IPointerClickHandler
+    {
+        internal Actor actor;
+        internal UnitWindow window;
+        internal Accessory accessory;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (actor == null || accessory == null)
+            {
+                return;
+            }
+
+            if (eventData.button == PointerEventData.InputButton.Right)
+            {
+                actor.removeAccessory(accessory);
+            }
+            else if (eventData.button == PointerEventData.InputButton.Left && accessory.asset != null)
+            {
+                ActorAccessoryEditor.FocusAsset(window, accessory.asset.id);
+            }
+        }
+    }
+
     /// <summary>饰品槽位格子（主信息页签中支持拖拽排序）。</summary>
     public class AccessorySlotCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
@@ -216,7 +241,7 @@ namespace WorldboxAccessories
         }
 
         /// <summary>注册饰品编辑器页签：克隆原版 traits 页签并挂入 WindowMetaTabButtonsContainer。</summary>
-        private void EnsureAccessoryTab()
+        internal void EnsureAccessoryTab()
         {
             if (window == null)
             {
@@ -539,7 +564,7 @@ namespace WorldboxAccessories
             for (int i = 0; i < entries.Count; i++)
             {
                 SlotEntry entry = entries[i];
-                GameObject cellGo = CreateSlotCell(transform, entry.typeAsset, entry.typeId, entry.slot, entry.accessory, x, -27f);
+                GameObject cellGo = CreateSlotCell(transform, entry.typeAsset, entry.typeId, entry.slot, entry.accessory, x, -27f, actor, window);
                 AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
                 cell.owner = this;
                 cell.typeId = entry.typeId;
@@ -550,7 +575,7 @@ namespace WorldboxAccessories
         }
 
         /// <summary>创建单个槽位格子（主信息页签与编辑器页签共用；贴图与编辑器按钮一致）。</summary>
-        internal static GameObject CreateSlotCell(Transform parent, AccessoryTypeAsset typeAsset, string typeId, int slot, Accessory accessory, float x, float y)
+        internal static GameObject CreateSlotCell(Transform parent, AccessoryTypeAsset typeAsset, string typeId, int slot, Accessory accessory, float x, float y, Actor actor, UnitWindow window)
         {
             GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + slot, parent);
             RectTransform cellRect = cellGo.GetComponent<RectTransform>();
@@ -562,8 +587,8 @@ namespace WorldboxAccessories
 
             AccessoryAsset asset = accessory != null ? accessory.asset : null;
             Color bgColor = accessory != null
-                ? new Color(1f, 0.86f, 0.45f, 1f)
-                : new Color(0.55f, 0.58f, 0.66f, 1f);
+                ? new Color(1f, 0.72f, 0.1f, 1f)
+                : new Color(0.5f, 0.53f, 0.6f, 1f);
             Image bg = cellGo.AddComponent<Image>();
             Sprite customBg = null;
             if (asset != null)
@@ -594,6 +619,14 @@ namespace WorldboxAccessories
 
             bg.raycastTarget = true;
 
+            if (accessory != null)
+            {
+                Outline outline = cellGo.AddComponent<Outline>();
+                outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+                outline.useGraphicAlpha = true;
+            }
+
             if (asset != null && !string.IsNullOrEmpty(asset.path_icon))
             {
                 Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
@@ -617,6 +650,14 @@ namespace WorldboxAccessories
             cellButton.targetGraphic = bg;
             cellButton.transition = Selectable.Transition.None;
             cellButton.onClick.AddListener(() => { });
+
+            if (actor != null)
+            {
+                AccessorySlotClick click = cellGo.AddComponent<AccessorySlotClick>();
+                click.actor = actor;
+                click.window = window;
+                click.accessory = accessory;
+            }
 
             TipButton tip = cellGo.AddComponent<TipButton>();
             if (asset != null)

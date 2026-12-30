@@ -9,6 +9,7 @@ namespace WorldboxAccessories
         CannotWear,
         SlotOutOfRange,
         SlotOccupied,
-        NoFreeSlot
+        NoFreeSlot,
+        RepeatLimitReached
     }
 }

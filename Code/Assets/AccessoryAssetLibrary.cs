@@ -104,6 +104,11 @@ namespace WorldboxAccessories
                 pAsset.durability = -1;
             }
 
+            if (pAsset.max_repeat_count < -1)
+            {
+                pAsset.max_repeat_count = -1;
+            }
+
             if (float.IsNaN(pAsset.special_effect_interval) || pAsset.special_effect_interval < 0f)
             {
                 pAsset.special_effect_interval = 0f;

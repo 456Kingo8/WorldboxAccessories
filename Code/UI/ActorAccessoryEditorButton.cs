@@ -1,19 +1,19 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace WorldboxAccessories
 {
     /// <summary>饰品编辑器条目按钮：参照 ActorTraitEditorButton。</summary>
-    public class ActorAccessoryEditorButton : MonoBehaviour
+    public class ActorAccessoryEditorButton : MonoBehaviour, IPointerClickHandler
     {
         internal ActorAccessoryEditor editor;
         internal AccessoryAsset asset;
 
         private Image _background;
         private TipButton _tip;
+        private Outline _outline;
 
-        private static float _lastClickTime = -10f;
-        private static string _lastClickAsset;
         private static bool _processing;
 
         internal void Init(ActorAccessoryEditor pEditor, AccessoryAsset pAsset)
@@ -37,7 +37,13 @@ namespace WorldboxAccessories
 
             Button button = gameObject.AddComponent<Button>();
             button.targetGraphic = _background;
-            button.onClick.AddListener(OnClick);
+            button.onClick.AddListener(OnLeftClick);
+
+            _outline = gameObject.AddComponent<Outline>();
+            _outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
+            _outline.effectDistance = new Vector2(1.5f, -1.5f);
+            _outline.useGraphicAlpha = true;
+            _outline.enabled = false;
 
             if (!string.IsNullOrEmpty(asset.path_icon))
             {
@@ -76,45 +82,72 @@ namespace WorldboxAccessories
             if (_background != null)
             {
                 _background.color = equipped
-                    ? new Color(1f, 0.86f, 0.45f, 1f)
-                    : new Color(0.55f, 0.58f, 0.66f, 1f);
+                    ? new Color(1f, 0.72f, 0.1f, 1f)
+                    : new Color(0.5f, 0.53f, 0.6f, 1f);
+            }
+
+            if (_outline != null)
+            {
+                _outline.enabled = equipped;
             }
         }
 
-        private void OnClick()
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Right)
+            {
+                RightClick();
+            }
+        }
+
+        private void OnLeftClick()
         {
             if (editor == null || editor.actor == null || asset == null)
             {
                 return;
             }
 
-            // 防止旧按钮与重建后的新按钮在同一/相邻帧同时收到点击，导致重复佩戴/卸下
-            float now = Time.unscaledTime;
-            if (_processing || (_lastClickAsset == asset.id && now - _lastClickTime < 0.2f))
+            if (_processing)
             {
-                ModLog.Info("editor click ignored as duplicate: " + asset.id);
                 return;
             }
 
             _processing = true;
-            _lastClickAsset = asset.id;
-            _lastClickTime = now;
             try
             {
-                bool equipped = editor.actor.getAccessory(asset.id) != null;
-                if (equipped)
+                // 左键：尝试佩戴一个该饰品（受槽位与最大重复佩戴数量限制）
+                Accessory added = editor.actor.addAccessory(asset.id);
+                if (added == null)
                 {
-                    editor.actor.removeAccessory(asset.id);
-                }
-                else
-                {
-                    Accessory added = editor.actor.addAccessory(asset.id);
-                    if (added == null)
-                    {
-                        ModLog.Warning("editor equip failed (asset=" + asset.id + ", actor=" + editor.actor.data.id + ")");
-                    }
+                    ModLog.Warning("editor equip failed (asset=" + asset.id + ", actor=" + editor.actor.data.id + ")");
                 }
 
+                editor.RefreshSlotsAndStates();
+                ActorAccessoryEditor.RefreshAllEditors();
+            }
+            finally
+            {
+                _processing = false;
+            }
+        }
+
+        private void RightClick()
+        {
+            if (editor == null || editor.actor == null || asset == null)
+            {
+                return;
+            }
+
+            if (_processing)
+            {
+                return;
+            }
+
+            _processing = true;
+            try
+            {
+                // 右键：尝试取消佩戴一个该饰品
+                editor.actor.removeAccessory(asset.id);
                 editor.RefreshSlotsAndStates();
                 ActorAccessoryEditor.RefreshAllEditors();
             }

@@ -48,6 +48,9 @@ namespace WorldboxAccessories
         /// <summary>佩戴者死亡时该饰品是否掉落。</summary>
         public bool can_drop = true;
 
+        /// <summary>同一生物最大可重复佩戴数量；-1（默认）表示可无限重复佩戴。</summary>
+        public int max_repeat_count = -1;
+
         /// <summary>最大耐久度；&lt;= 0 表示无限耐久（默认 -1）；&gt; 0 为最大耐久。</summary>
         public int durability = -1;
 
