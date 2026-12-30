@@ -403,8 +403,9 @@ namespace WorldboxAccessories
 
             SortByOrder(assets, a => a.order);
 
-            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 3f) / 33f));
-            float gridWidth = columns * 30f + (columns - 1) * 3f;
+            // 每行 7 个饰品：28×28 格子 + 1 像素间距（7*28 + 6*1 = 202 <= 206）
+            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 1f) / 29f));
+            float gridWidth = columns * 28f + (columns - 1) * 1f;
 
             float totalHeight = 0f;
             for (int g = 0; g < groups.Count; g++)
@@ -444,14 +445,14 @@ namespace WorldboxAccessories
                 }
 
                 int rows = (inGroup.Count + columns - 1) / columns;
-                float gridHeight = rows * 33f;
+                float gridHeight = rows * 29f;
 
                 GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(grid, gridWidth, gridHeight);
                 grid.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, gridHeight);
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
-                gridLayout.cellSize = new Vector2(30f, 30f);
-                gridLayout.spacing = new Vector2(3f, 3f);
+                gridLayout.cellSize = new Vector2(28f, 28f);
+                gridLayout.spacing = new Vector2(1f, 1f);
                 gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
                 gridLayout.constraintCount = columns;
 
