@@ -113,6 +113,7 @@ namespace WorldboxAccessories
                 return AccessoryEquipResult.SlotOccupied;
             }
 
+            actor.setStatsDirty();
             result = accessory;
             AccessoryDispatch.DispatchOnEquip(accessory, actor);
             AccessoryAPI.RaiseEquipped(accessory);
@@ -139,6 +140,7 @@ namespace WorldboxAccessories
             AccessoryDispatch.DispatchOnUnequip(accessory, actor);
 
             comp.Remove(accessory);
+            actor.setStatsDirty();
             accessory.is_equipped = false;
 
             AccessoryAPI.RaiseUnequipped(accessory);

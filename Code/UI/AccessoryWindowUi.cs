@@ -670,6 +670,12 @@ namespace WorldboxAccessories
                     extra += " / " + accessory.durability + "/" + accessory.max_durability;
                 }
 
+                string statsText = AccessoryUiCore.FormatBaseStats(asset);
+                if (!string.IsNullOrEmpty(statsText))
+                {
+                    extra += "\n" + statsText;
+                }
+
                 tip.text_description_2 = extra;
             }
             else if (typeAsset != null)

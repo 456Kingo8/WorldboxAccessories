@@ -77,6 +77,7 @@ namespace WorldboxAccessories
             if (changed)
             {
                 comp.InvalidateCache();
+                actor.setStatsDirty();
                 AccessoryPersistence.Save(actor);
             }
         }
@@ -158,6 +159,7 @@ namespace WorldboxAccessories
                 }
 
                 comp.Place(acc);
+                actor.setStatsDirty();
                 AccessoryDispatch.DispatchOnEquip(acc, actor);
                 AccessoryAPI.RaiseEquipped(acc);
                 AccessoryPersistence.Save(actor);

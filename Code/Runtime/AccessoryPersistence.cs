@@ -302,6 +302,8 @@ namespace WorldboxAccessories
                 {
                     comp.InvalidateCache();
                 }
+
+                actor.setStatsDirty();
             }
             finally
             {
@@ -553,6 +555,7 @@ namespace WorldboxAccessories
                 {
                     comp.InvalidateCache();
                     Save(actor);
+                    actor.setStatsDirty();
                 }
             }
 

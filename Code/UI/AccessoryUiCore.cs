@@ -136,6 +136,40 @@ namespace WorldboxAccessories
             return button;
         }
 
+        /// <summary>格式化 base_stats 为 tooltip 文本（每行 "属性 +数值"）。</summary>
+        internal static string FormatBaseStats(AccessoryAsset asset)
+        {
+            if (asset == null || asset.base_stats == null)
+            {
+                return "";
+            }
+
+            List<BaseStatsContainer> list = asset.base_stats.getList();
+            if (list == null || list.Count == 0)
+            {
+                return "";
+            }
+
+            string text = "";
+            for (int i = 0; i < list.Count; i++)
+            {
+                BaseStatsContainer stat = list[i];
+                if (stat == null || string.IsNullOrEmpty(stat.id))
+                {
+                    continue;
+                }
+
+                if (text.Length > 0)
+                {
+                    text += "\n";
+                }
+
+                text += stat.id + " +" + stat.value;
+            }
+
+            return text;
+        }
+
         internal static Color ParseColor(string hex, Color fallback)
         {
             if (string.IsNullOrEmpty(hex))
