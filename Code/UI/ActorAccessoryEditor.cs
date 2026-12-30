@@ -42,19 +42,32 @@ namespace WorldboxAccessories
             }
 
             AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
+
+            Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
+            Transform page = content != null ? content.Find("content_accessory_editor") : null;
+            ActorAccessoryEditor editor = page != null ? page.GetComponent<ActorAccessoryEditor>() : null;
+
+            // 已在饰品编辑器页签且内容已就绪：跳过页签刷新/重建，直接滚动到目标饰品
+            if (editor != null && ui != null && editor.actor == window.actor
+                && editor.gameObject.activeInHierarchy && ui.IsAccessoryEditorTabActive())
+            {
+                editor._pendingFocusAssetId = null;
+                editor.StartCoroutine(editor.ScrollToAssetCoroutine(assetId, false));
+                return;
+            }
+
             if (ui != null)
             {
                 ui.EnsureAccessoryTab();
             }
 
-            Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
             if (content == null)
             {
                 return;
             }
 
-            Transform page = content.Find("content_accessory_editor");
-            ActorAccessoryEditor editor = page != null ? page.GetComponent<ActorAccessoryEditor>() : null;
+            page = content.Find("content_accessory_editor");
+            editor = page != null ? page.GetComponent<ActorAccessoryEditor>() : null;
             if (editor == null)
             {
                 return;
@@ -72,10 +85,13 @@ namespace WorldboxAccessories
             }
         }
 
-        private System.Collections.IEnumerator ScrollToAssetCoroutine(string assetId)
+        private System.Collections.IEnumerator ScrollToAssetCoroutine(string assetId, bool waitForLayout = true)
         {
-            yield return null;
-            yield return null;
+            if (waitForLayout)
+            {
+                yield return null;
+                yield return null;
+            }
 
             if (_itemsRoot == null || _window == null)
             {

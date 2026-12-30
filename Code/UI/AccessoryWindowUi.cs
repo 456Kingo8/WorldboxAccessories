@@ -457,6 +457,42 @@ namespace WorldboxAccessories
             }
         }
 
+        /// <summary>当前是否正处于饰品编辑器页签。</summary>
+        internal bool IsAccessoryEditorTabActive()
+        {
+            if (window == null)
+            {
+                return false;
+            }
+
+            WindowMetaTabButtonsContainer container = null;
+            if (window._button_trait_editor != null)
+            {
+                container = window._button_trait_editor.container;
+            }
+
+            if (container == null)
+            {
+                container = window.GetComponentInChildren<WindowMetaTabButtonsContainer>(true);
+            }
+
+            if (container == null || container._tabs == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < container._tabs.Count; i++)
+            {
+                WindowMetaTab tab = container._tabs[i];
+                if (tab != null && tab.gameObject.name == "AccessoryTab")
+                {
+                    return container.isActiveTab(tab);
+                }
+            }
+
+            return false;
+        }
+
         private bool IsMainTabActive()
         {
             if (window == null)
@@ -577,7 +613,7 @@ namespace WorldboxAccessories
             }
 
             // 标题：与原版“概况”标题居中对齐，并带同款阴影
-            LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.window.title", 12, TextAnchor.MiddleCenter, Color.white);
+            LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.window.title", 10, TextAnchor.MiddleCenter, Color.white);
             RectTransform titleRect = title.GetComponent<RectTransform>();
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = new Vector2(1f, 1f);
