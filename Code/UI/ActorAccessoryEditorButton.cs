@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -131,6 +132,32 @@ namespace WorldboxAccessories
             }
         }
 
+        private static Accessory FindRightmostWorn(Actor actor, AccessoryAsset asset)
+        {
+            if (actor == null || asset == null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<Accessory> worn = actor.getAccessories(asset.type);
+            Accessory result = null;
+            for (int i = 0; i < worn.Count; i++)
+            {
+                Accessory acc = worn[i];
+                if (acc.asset == null || acc.asset.id != asset.id)
+                {
+                    continue;
+                }
+
+                if (result == null || acc.slot > result.slot || (acc.slot == result.slot && acc.uid > result.uid))
+                {
+                    result = acc;
+                }
+            }
+
+            return result;
+        }
+
         private void RightClick()
         {
             if (editor == null || editor.actor == null || asset == null)
@@ -146,8 +173,13 @@ namespace WorldboxAccessories
             _processing = true;
             try
             {
-                // 右键：尝试取消佩戴一个该饰品
-                editor.actor.removeAccessory(asset.id);
+                // 右键：尝试取消佩戴一个该饰品（从右向左：优先移除槽位最靠右的实例）
+                Accessory target = FindRightmostWorn(editor.actor, asset);
+                if (target != null)
+                {
+                    editor.actor.removeAccessory(target);
+                }
+
                 editor.RefreshSlotsAndStates();
                 ActorAccessoryEditor.RefreshAllEditors();
             }
