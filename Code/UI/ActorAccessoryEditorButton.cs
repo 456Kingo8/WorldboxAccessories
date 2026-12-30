@@ -13,7 +13,6 @@ namespace WorldboxAccessories
 
         private Image _background;
         private Image _iconImage;
-        private Image _selectedIcon;
         private TipButton _tip;
         private IconOutline _outline;
 
@@ -39,25 +38,6 @@ namespace WorldboxAccessories
             button.targetGraphic = _background;
             button.onClick.AddListener(OnLeftClick);
 
-            // 原版已佩戴/选中边框：SelectedIcon（windowInnerSlicedRound）
-            GameObject selectedGo = AccessoryUiCore.CreateUIObject("SelectedIcon", transform);
-            RectTransform selectedRect = selectedGo.GetComponent<RectTransform>();
-            selectedRect.anchorMin = new Vector2(0.5f, 0.5f);
-            selectedRect.anchorMax = new Vector2(0.5f, 0.5f);
-            selectedRect.pivot = new Vector2(0.5f, 0.5f);
-            selectedRect.anchoredPosition = Vector2.zero;
-            selectedRect.sizeDelta = new Vector2(20f, 20f);
-            _selectedIcon = selectedGo.AddComponent<Image>();
-            Sprite selectedSprite = AccessoryUiCore.GetVanillaSprite("ui/special/windowInnerSlicedRound");
-            if (selectedSprite != null)
-            {
-                _selectedIcon.sprite = selectedSprite;
-                _selectedIcon.type = Image.Type.Sliced;
-            }
-
-            _selectedIcon.raycastTarget = false;
-            selectedGo.SetActive(false);
-
             Image iconImage = null;
             if (!string.IsNullOrEmpty(asset.path_icon))
             {
@@ -82,7 +62,8 @@ namespace WorldboxAccessories
             // 原版传奇品质边框（仅传奇稀有度）
             if (iconImage != null && asset.rarity == Rarity.R3_Legendary)
             {
-                GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", iconImage.transform);
+                // 传奇品质边框：生成图标轮廓光晕，置于图标下层并铺满 20×20，使边缘 1px 可见且不遮盖图标
+                GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", transform);
                 RectTransform outlineRect = outlineGo.GetComponent<RectTransform>();
                 outlineRect.anchorMin = Vector2.zero;
                 outlineRect.anchorMax = Vector2.one;
@@ -98,6 +79,7 @@ namespace WorldboxAccessories
                     UnityEngine.Object.Destroy(fade);
                 }
 
+                outlineGo.transform.SetAsFirstSibling();
                 outlineGo.SetActive(false);
             }
 
@@ -158,20 +140,6 @@ namespace WorldboxAccessories
             if (_iconImage != null)
             {
                 _iconImage.color = equipped ? Color.white : new Color(0.7f, 0.7f, 0.7f, 1f);
-            }
-
-            // 选中/已佩戴边框
-            if (_selectedIcon != null)
-            {
-                _selectedIcon.gameObject.SetActive(equipped);
-                if (equipped)
-                {
-                    Color selectorColor = ColorStyleLibrary.m != null
-                        ? ColorStyleLibrary.m.getSelectorColor()
-                        : new Color(1f, 0.9f, 0.5f, 1f);
-                    selectorColor.a = 1f;
-                    _selectedIcon.color = selectorColor;
-                }
             }
 
             // 传奇品质 IconOutline 边框
