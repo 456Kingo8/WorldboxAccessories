@@ -29,6 +29,7 @@ namespace WorldboxAccessories
         private const float CELL_STEP = 28f;     // 槽位直接相连，无间隔
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
+        private readonly Dictionary<string, List<string>> _savedGroupOrder = new Dictionary<string, List<string>>();
         private string _pendingFocusAssetId;
 
         /// <summary>跳转到饰品编辑器中指定饰品位置（左键点击栏位饰品）。</summary>
@@ -532,6 +533,39 @@ namespace WorldboxAccessories
             }
         }
 
+        private void CaptureCurrentOrder()
+        {
+            if (_itemsRoot == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _itemsRoot.childCount; i++)
+            {
+                Transform groove = _itemsRoot.GetChild(i);
+                if (groove == null || !groove.name.StartsWith("Groove_"))
+                {
+                    continue;
+                }
+
+                string groupId = groove.name.Substring("Groove_".Length);
+                List<string> order = new List<string>();
+                for (int j = 0; j < groove.childCount; j++)
+                {
+                    Transform item = groove.GetChild(j);
+                    if (item != null && item.name.StartsWith("Item_"))
+                    {
+                        order.Add(item.name.Substring("Item_".Length));
+                    }
+                }
+
+                if (order.Count > 0)
+                {
+                    _savedGroupOrder[groupId] = order;
+                }
+            }
+        }
+
         internal void Rebuild()
         {
             RefreshSlots();
@@ -541,6 +575,7 @@ namespace WorldboxAccessories
                 return;
             }
 
+            CaptureCurrentOrder();
             _buttons.Clear();
             AccessoryUiCore.ClearChildren(_itemsRoot);
 
@@ -562,9 +597,8 @@ namespace WorldboxAccessories
 
             SortByOrder(assets, a => a.order);
 
-            // 每行 7 个饰品：28×28 格子 + 1 像素间距（7*28 + 6*1 = 202 <= 206）
-            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 1f) / 29f));
-            float gridWidth = columns * 28f + (columns - 1) * 1f;
+            // 凹槽固定 206 宽：2 边距 + 7 列 28×28 格子 + 6 个 1 像素间距 = 206
+            float gridWidth = 206f;
 
             float totalHeight = 0f;
             for (int g = 0; g < groups.Count; g++)
@@ -605,38 +639,77 @@ namespace WorldboxAccessories
                 // 参考原版标题文字阴影
                 Shadow headerShadow = headerText.gameObject.AddComponent<Shadow>();
                 headerShadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
-                headerShadow.effectDistance = new Vector2(2f, -1.2f);
+                headerShadow.effectDistance = new Vector2(1.4f, -1.2f);
                 headerShadow.useGraphicAlpha = true;
 
                 totalHeight += 22f + 4f;
 
-                if (inGroup.Count == 0)
+                // 凹槽：原版 windowInnerSliced 背景 + GridLayoutGroupExtended（支持 DraggableLayoutElement 拖拽排序）
+                int grooveColumns = 7;
+                int rows = inGroup.Count == 0 ? 0 : (inGroup.Count + grooveColumns - 1) / grooveColumns;
+                float grooveHeight = rows == 0 ? 8f : rows * 28f + (rows - 1) * 1f + 8f;
+
+                GameObject groove = AccessoryUiCore.CreateUIObject("Groove_" + group.id, _itemsRoot);
+                AccessoryUiCore.SetLayoutElement(groove, gridWidth, grooveHeight);
+                groove.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, grooveHeight);
+                Image grooveBg = groove.AddComponent<Image>();
+                Sprite grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
+                if (grooveSprite != null)
                 {
-                    continue;
+                    grooveBg.sprite = grooveSprite;
+                    grooveBg.type = Image.Type.Sliced;
                 }
 
-                int rows = (inGroup.Count + columns - 1) / columns;
-                float gridHeight = rows * 29f;
+                grooveBg.color = new Color(0.24f, 0.24f, 0.27f, 1f);
+                grooveBg.raycastTarget = false;
 
-                GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
-                AccessoryUiCore.SetLayoutElement(grid, gridWidth, gridHeight);
-                grid.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, gridHeight);
-                GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
+                LayoutGroupExt.GridLayoutGroupExtended gridLayout = groove.AddComponent<LayoutGroupExt.GridLayoutGroupExtended>();
                 gridLayout.cellSize = new Vector2(28f, 28f);
                 gridLayout.spacing = new Vector2(1f, 1f);
-                gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                gridLayout.constraintCount = columns;
+                gridLayout.constraint = LayoutGroupExt.GridLayoutGroupExtended.Constraint.FixedColumnCount;
+                gridLayout.constraintCount = grooveColumns;
+                gridLayout.childAlignment = TextAnchor.UpperLeft;
+                gridLayout.padding = new RectOffset(2, 2, 4, 4);
+
+                // 应用拖拽保存的顺序
+                List<string> savedOrder;
+                if (_savedGroupOrder.TryGetValue(group.id, out savedOrder) && savedOrder != null && savedOrder.Count > 0)
+                {
+                    inGroup.Sort((a, b) =>
+                    {
+                        int ia = savedOrder.IndexOf(a.id);
+                        int ib = savedOrder.IndexOf(b.id);
+                        if (ia < 0 && ib < 0)
+                        {
+                            return 0;
+                        }
+
+                        if (ia < 0)
+                        {
+                            return 1;
+                        }
+
+                        if (ib < 0)
+                        {
+                            return -1;
+                        }
+
+                        return ia.CompareTo(ib);
+                    });
+                }
 
                 for (int i = 0; i < inGroup.Count; i++)
                 {
                     AccessoryAsset asset = inGroup[i];
-                    GameObject cell = AccessoryUiCore.CreateUIObject("Item_" + asset.id, grid.transform);
+                    GameObject cell = AccessoryUiCore.CreateUIObject("Item_" + asset.id, groove.transform);
+                    cell.GetComponent<RectTransform>().sizeDelta = new Vector2(28f, 28f);
                     ActorAccessoryEditorButton button = cell.AddComponent<ActorAccessoryEditorButton>();
                     button.Init(this, asset);
+                    cell.AddComponent<DraggableLayoutElement>();
                     _buttons.Add(button);
                 }
 
-                totalHeight += gridHeight + 4f;
+                totalHeight += grooveHeight + 4f;
             }
 
             if (_itemsLayout != null)

@@ -64,6 +64,11 @@ namespace WorldboxAccessories
                 }
             }
 
+            if (GetComponent<CanvasGroup>() == null)
+            {
+                gameObject.AddComponent<CanvasGroup>();
+            }
+
             _tip = gameObject.AddComponent<TipButton>();
             AccessoryAsset tipAsset = asset;
             GameObject tipHost = gameObject;
