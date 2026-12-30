@@ -670,10 +670,9 @@ namespace WorldboxAccessories
             }
             else if (typeAsset != null)
             {
-                // 空栏位：展示该栏位可容纳的饰品类型
+                // 空栏位：展示该栏位可容纳的饰品类型（不设置 description2，避免本地化缺失）
                 tip.textOnClick = typeAsset.name;
-                tip.textOnClickDescription = "可容纳饰品类型：" + typeAsset.name + " (" + typeId + ")";
-                tip.text_description_2 = "栏位 #" + slot;
+                tip.textOnClickDescription = typeAsset.name;
             }
 
             return cellGo;

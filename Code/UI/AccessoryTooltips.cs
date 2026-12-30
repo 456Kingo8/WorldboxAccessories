@@ -156,14 +156,8 @@ namespace WorldboxAccessories
             string description = LocalizedTextManager.getText(asset.description, pTooltip.description, false);
             pTooltip.setDescription(description, null);
 
-            string extra = "";
-            AccessoryTypeAsset type = AccessoryTypeAssetLibrary.instance.get(asset.type);
-            if (type != null)
-            {
-                extra = LocalizedTextManager.getText(type.name, pTooltip.description, false);
-            }
-
-            pTooltip.setBottomDescription(extra, null);
+            // 不设置 description2（底部说明），避免动态文本导致本地化缺失
+            pTooltip.resetBottomDescription();
 
             // 属性加成：复用原版 BaseStats 数值栏渲染
             if (asset.base_stats != null)
