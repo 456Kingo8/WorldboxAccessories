@@ -11,5 +11,6 @@
     "accessory.rarity_common": "Common Accessory",
     "accessory.rarity_rare": "Rare Accessory",
     "accessory.rarity_epic": "Epic Accessory",
-    "accessory.rarity_legendary": "Legendary Accessory"
+    "accessory.rarity_legendary": "Legendary Accessory",
+    "accessory.durability_infinite": "Infinite"
 }

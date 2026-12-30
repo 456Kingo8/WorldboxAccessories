@@ -246,6 +246,15 @@ WorldboxAccessories/
 - [ ] 与原版 trait 及其他 Harmony 模组共存验证
 - [ ] README 与实际实现保持一致
 
+## 下一步计划
+
+- [ ] **将自定义饰品栏位注册为 BaseStats 属性（可行性：可行）**
+  - 现状：饰品槽位上限目前由 `AccessoryTypeAsset.default_slots` + 代码级槽位加成（`addSlotBonus/removeSlotBonus`）计算，特质/状态无法直接通过 `base_stats` 提供栏位。
+  - 方案：模组加载时为每个 `AccessoryType` 在 `AssetManager.base_stats_library` 注册自定义 `BaseStatAsset`（如 `accessory_slots_ring`，附带本地化与图标）；`Actor.updateStats` 合并 trait/status/饰品 `base_stats` 后，`AccessoryComponent.GetMaxSlots(typeId)` 读取 `actor.stats.get(slotStatId)` 作为动态栏位加成，从而允许任意特质、状态、饰品通过 `base_stats` 添加特定饰品栏位。
+  - 注意点：自定义 `BaseStatAsset` 需在 `BaseStats.set` 之前注册；槽位随 `updateStats` 变化，需要触发佩戴者 UI 刷新（`setStatsDirty` 后下一帧）；`BaseStatsHelper.showBaseStats` 会按注册的 translation_key/图标在 tooltip 中展示栏位加成；动态注册/移除 `AccessoryType` 时需同步注册/清理对应 `BaseStatAsset`；需验证与 `base_stats` 循环依赖（饰品自身 `base_stats` 增加自身种类栏位）及存档读档后刷新顺序。
+- [ ] 打造/配方系统接入（本期仅提供 `recipe`、`gold_cost` 数据与 `can_craft` 委托）。
+- [ ] 更丰富的自定义 UI 素材字段与饰品栏位拖拽之外的交互。
+
 ## 许可证
 
 仅 `/Code` 目录下文件采用 MIT License，详见 [LICENSE](LICENSE)。

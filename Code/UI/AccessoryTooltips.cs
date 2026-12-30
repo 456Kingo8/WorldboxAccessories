@@ -187,6 +187,12 @@ namespace WorldboxAccessories
 
                 pTooltip.addLineText("durability", current + "/" + asset.durability, null, false, true, 21);
             }
+            else
+            {
+                // 无限耐久：显示本地化的“无限”文本
+                string infiniteText = LocalizedTextManager.getText("accessory.durability_infinite", pTooltip.description, false);
+                pTooltip.addLineText("durability", infiniteText, null, false, true, 21);
+            }
         }
 
         private static string GetRarityLabelKey(Rarity pRarity)
