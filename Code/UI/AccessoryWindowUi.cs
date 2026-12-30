@@ -79,14 +79,21 @@ namespace WorldboxAccessories
         internal UnitWindow window;
         private AccessorySlotCell _dragging;
         private bool _tabCallbacksHooked;
+        private bool _tabSetupDone;
 
         private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
+        internal static readonly List<UnitWindow> ActiveWindows = new List<UnitWindow>();
 
         internal static void AttachOrRefresh(UnitWindow window)
         {
             if (window == null || window.actor == null)
             {
                 return;
+            }
+
+            if (!ActiveWindows.Contains(window))
+            {
+                ActiveWindows.Add(window);
             }
 
             AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
@@ -277,6 +284,12 @@ namespace WorldboxAccessories
                 return;
             }
 
+            if (_tabSetupDone)
+            {
+                // 页签与页内容已建立：仅由 EnsurePage 做轻量状态刷新，避免重复克隆/重绑监听
+                return;
+            }
+
             Transform page = editor.transform;
 
             // 饰品栏位区块归属主内容页签，切换页签时随主内容一起隐藏/显示
@@ -374,6 +387,8 @@ namespace WorldboxAccessories
                 _tabCallbacksHooked = true;
                 container.addTabShowCallback(OnContainerTabShow);
             }
+
+            _tabSetupDone = true;
 
             if (!container.isActiveTab(tab))
             {

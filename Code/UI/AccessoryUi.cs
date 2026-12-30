@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace WorldboxAccessories
 {
@@ -9,11 +10,17 @@ namespace WorldboxAccessories
         {
             try
             {
-                UnitWindow[] windows = UnityEngine.Resources.FindObjectsOfTypeAll<UnitWindow>();
-                for (int i = 0; i < windows.Length; i++)
+                List<UnitWindow> windows = AccessoryWindowUi.ActiveWindows;
+                for (int i = windows.Count - 1; i >= 0; i--)
                 {
                     UnitWindow window = windows[i];
-                    if (window != null && window.gameObject != null && window.gameObject.activeInHierarchy && window.actor != null)
+                    if (window == null || window.gameObject == null || !window.gameObject.activeInHierarchy)
+                    {
+                        windows.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (window.actor != null)
                     {
                         AccessoryWindowUi.AttachOrRefresh(window);
                     }
@@ -31,11 +38,17 @@ namespace WorldboxAccessories
         {
             try
             {
-                UnitWindow[] windows = UnityEngine.Resources.FindObjectsOfTypeAll<UnitWindow>();
-                for (int i = 0; i < windows.Length; i++)
+                List<UnitWindow> windows = AccessoryWindowUi.ActiveWindows;
+                for (int i = windows.Count - 1; i >= 0; i--)
                 {
                     UnitWindow window = windows[i];
-                    if (window != null && window.gameObject != null && window.gameObject.activeInHierarchy && window.actor != null)
+                    if (window == null || window.gameObject == null || !window.gameObject.activeInHierarchy)
+                    {
+                        windows.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (window.actor != null)
                     {
                         AccessoryWindowUi.AttachOrRefresh(window);
                     }
