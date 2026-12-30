@@ -12,6 +12,7 @@ namespace WorldboxAccessories
         internal const string TOOLTIP_TYPE = "accessory";
         private const string DATA_KEY = "accessory_asset_id";
         private const string DURABILITY_KEY = "accessory_durability";
+        private const string WORN_KEY = "accessory_worn_count";
 
         internal static void Initialize()
         {
@@ -35,7 +36,7 @@ namespace WorldboxAccessories
             AssetManager.tooltips.add(asset);
         }
 
-        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset, int pCurrentDurability = -1)
+        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset, int pCurrentDurability = -1, int pCurrentWorn = -1)
         {
             if (pHost == null || pAsset == null)
             {
@@ -57,6 +58,11 @@ namespace WorldboxAccessories
             if (pCurrentDurability >= 0)
             {
                 data.custom_data_string.dict[DURABILITY_KEY] = pCurrentDurability.ToString();
+            }
+
+            if (pCurrentWorn >= 0)
+            {
+                data.custom_data_string.dict[WORN_KEY] = pCurrentWorn.ToString();
             }
 
             Tooltip.show(pHost, TOOLTIP_TYPE, data);
@@ -187,6 +193,27 @@ namespace WorldboxAccessories
                 string infiniteText = LocalizedTextManager.getText("accessory.durability_infinite", pTooltip.description, false);
                 pTooltip.addLineText("durability", infiniteText, null, false, true, 21);
             }
+
+            // 最大佩戴数：位于耐久度下一行，格式 当前佩戴数/最大佩戴数
+            int worn = 0;
+            string wornText;
+            if (pData.custom_data_string.dict.TryGetValue(WORN_KEY, out wornText))
+            {
+                int.TryParse(wornText, out worn);
+            }
+
+            string repeatValue;
+            if (asset.max_repeat_count >= 0)
+            {
+                repeatValue = worn + "/" + asset.max_repeat_count;
+            }
+            else
+            {
+                string repeatInfinite = LocalizedTextManager.getText("accessory.repeat_infinite", pTooltip.description, false);
+                repeatValue = worn + "/" + repeatInfinite;
+            }
+
+            pTooltip.addLineText("accessory.max_repeat", repeatValue, null, false, true, 21);
         }
 
         private static string GetRarityLabelKey(Rarity pRarity)

@@ -12,5 +12,7 @@
     "accessory.rarity_rare": "稀有飾品",
     "accessory.rarity_epic": "史詩飾品",
     "accessory.rarity_legendary": "傳奇飾品",
-    "accessory.durability_infinite": "無限"
+    "accessory.durability_infinite": "無限",
+    "accessory.max_repeat": "最大佩戴數",
+    "accessory.repeat_infinite": "無限"
 }

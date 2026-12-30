@@ -79,7 +79,20 @@ namespace WorldboxAccessories
                     }
                 }
 
-                AccessoryTooltips.ShowFor(tipHost, tipAsset, current);
+                int wornCount = 0;
+                if (editor != null && editor.actor != null)
+                {
+                    IReadOnlyList<Accessory> wornList = editor.actor.getAccessories(tipAsset.type);
+                    for (int wi = 0; wi < wornList.Count; wi++)
+                    {
+                        if (wornList[wi].asset != null && wornList[wi].asset.id == tipAsset.id)
+                        {
+                            wornCount++;
+                        }
+                    }
+                }
+
+                AccessoryTooltips.ShowFor(tipHost, tipAsset, current, wornCount);
             };
 
             RefreshState();

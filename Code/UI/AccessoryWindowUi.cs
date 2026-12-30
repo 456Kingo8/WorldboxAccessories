@@ -666,7 +666,20 @@ namespace WorldboxAccessories
                 AccessoryAsset tipAsset = asset;
                 GameObject tipHost = cellGo;
                 int tipDurability = accessory != null && !accessory.is_infinite_durability ? accessory.durability : -1;
-                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, tipDurability);
+                int tipWorn = 0;
+                if (actor != null)
+                {
+                    IReadOnlyList<Accessory> wornList = actor.getAccessories(typeId);
+                    for (int wi = 0; wi < wornList.Count; wi++)
+                    {
+                        if (wornList[wi].asset != null && wornList[wi].asset.id == asset.id)
+                        {
+                            tipWorn++;
+                        }
+                    }
+                }
+
+                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, tipDurability, tipWorn);
             }
             else if (typeAsset != null)
             {
