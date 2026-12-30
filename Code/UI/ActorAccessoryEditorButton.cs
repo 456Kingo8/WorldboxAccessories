@@ -44,8 +44,8 @@ namespace WorldboxAccessories
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = new Vector2(4f, 4f);
-                    rect.offsetMax = new Vector2(-4f, -4f);
+                    rect.offsetMin = new Vector2(3f, 3f);
+                    rect.offsetMax = new Vector2(-3f, -3f);
                     Image icon = iconGo.AddComponent<Image>();
                     icon.sprite = iconSprite;
                     icon.raycastTarget = false;

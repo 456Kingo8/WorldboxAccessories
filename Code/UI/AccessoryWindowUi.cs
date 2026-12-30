@@ -545,7 +545,7 @@ namespace WorldboxAccessories
                 cell.typeId = entry.typeId;
                 cell.slot = entry.slot;
                 cell.accessory = entry.accessory;
-                x += 36f;
+                x += 28f;
             }
         }
 
@@ -603,8 +603,8 @@ namespace WorldboxAccessories
                     RectTransform iconRect = iconGo.GetComponent<RectTransform>();
                     iconRect.anchorMin = Vector2.zero;
                     iconRect.anchorMax = Vector2.one;
-                    iconRect.offsetMin = new Vector2(4f, 4f);
-                    iconRect.offsetMax = new Vector2(-4f, -4f);
+                    iconRect.offsetMin = new Vector2(3f, 3f);
+                    iconRect.offsetMax = new Vector2(-3f, -3f);
                     Image icon = iconGo.AddComponent<Image>();
                     icon.sprite = iconSprite;
                     icon.raycastTarget = false;

@@ -25,8 +25,8 @@ namespace WorldboxAccessories
         private const float PAGE_WIDTH = 214f;   // 原版 content_traits_editor/tab_title_container_counting 宽度
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
-        private const float CELL_SIZE = 36f;
-        private const float CELL_STEP = 36f;     // 槽位直接相连，无间隔
+        private const float CELL_SIZE = 28f;
+        private const float CELL_STEP = 28f;     // 槽位直接相连，无间隔
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
 
@@ -403,8 +403,8 @@ namespace WorldboxAccessories
 
             SortByOrder(assets, a => a.order);
 
-            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 4f) / 42f));
-            float gridWidth = columns * 38f + (columns - 1) * 4f;
+            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 3f) / 33f));
+            float gridWidth = columns * 30f + (columns - 1) * 3f;
 
             float totalHeight = 0f;
             for (int g = 0; g < groups.Count; g++)
@@ -444,14 +444,14 @@ namespace WorldboxAccessories
                 }
 
                 int rows = (inGroup.Count + columns - 1) / columns;
-                float gridHeight = rows * 42f;
+                float gridHeight = rows * 33f;
 
                 GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(grid, gridWidth, gridHeight);
                 grid.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, gridHeight);
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
-                gridLayout.cellSize = new Vector2(38f, 38f);
-                gridLayout.spacing = new Vector2(4f, 4f);
+                gridLayout.cellSize = new Vector2(30f, 30f);
+                gridLayout.spacing = new Vector2(3f, 3f);
                 gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
                 gridLayout.constraintCount = columns;
 
