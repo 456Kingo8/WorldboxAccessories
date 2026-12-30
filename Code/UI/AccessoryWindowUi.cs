@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace WorldboxAccessories
 {
-    /// <summary>饰品槽位格子（支持拖拽排序）。</summary>
+    /// <summary>饰品槽位格子（主信息页签中支持拖拽排序）。</summary>
     public class AccessorySlotCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         internal AccessoryWindowUi owner;
@@ -25,7 +25,6 @@ namespace WorldboxAccessories
 
         public void OnDrag(PointerEventData eventData)
         {
-            // 拖拽过程无需额外视觉
         }
 
         public void OnEndDrag(PointerEventData eventData)
@@ -45,17 +44,16 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>生物窗口饰品栏位区块：位于原版装备栏下方。</summary>
+    /// <summary>
+    /// 主信息页签的饰品栏位区块：位于“概况”(ui_general:overview) 上方，
+    /// 仅在佩戴饰品数量 &gt; 0 时渲染，且只渲染已佩戴饰品。
+    /// 同时负责注册饰品编辑器页签（WindowMetaTab）与页内容。
+    /// </summary>
     public class AccessoryWindowUi : MonoBehaviour
     {
-        /// <summary>运行期全局显示模式：true = 所有栏位（默认），false = 仅已佩戴。</summary>
-        internal static bool ShowAllSlots = true;
-
         internal UnitWindow window;
-        private int _builtSignature;
-
         private AccessorySlotCell _dragging;
-        private LocalizedText _toggleSideLabel;
+        private bool _tabCallbacksHooked;
 
         private static readonly HashSet<int> _loggedWindows = new HashSet<int>();
 
@@ -111,15 +109,15 @@ namespace WorldboxAccessories
                 }
 
                 RectTransform rootRect = root.GetComponent<RectTransform>();
-                rootRect.anchorMin = new Vector2(0f, 1f);
-                rootRect.anchorMax = new Vector2(1f, 1f);
+                rootRect.anchorMin = new Vector2(0.5f, 1f);
+                rootRect.anchorMax = new Vector2(0.5f, 1f);
                 rootRect.pivot = new Vector2(0.5f, 1f);
                 rootRect.anchoredPosition = new Vector2(0f, 0f);
-                rootRect.sizeDelta = new Vector2(0f, 68f);
+                rootRect.sizeDelta = new Vector2(214f, 68f);
 
-                AccessoryUiCore.SetLayoutElement(root, 400f, 68f);
+                AccessoryUiCore.SetLayoutElement(root, 214f, 68f);
                 LayoutElement rootLayoutElement = root.GetComponent<LayoutElement>();
-                rootLayoutElement.flexibleWidth = 1f;
+                rootLayoutElement.flexibleWidth = 0f;
                 rootLayoutElement.minHeight = 68f;
 
                 LayoutGroup parentLayout = anchorParent.GetComponent<LayoutGroup>();
@@ -131,15 +129,13 @@ namespace WorldboxAccessories
                         rootRect.anchorMin = eqRect.anchorMin;
                         rootRect.anchorMax = eqRect.anchorMax;
                         rootRect.pivot = new Vector2(eqRect.pivot.x, 1f);
-                        rootRect.sizeDelta = new Vector2(eqRect.rect.width > 10f ? eqRect.rect.width : 200f, 68f);
+                        rootRect.sizeDelta = new Vector2(eqRect.rect.width > 10f ? eqRect.rect.width : 214f, 68f);
                         rootRect.anchoredPosition = new Vector2(eqRect.anchoredPosition.x, eqRect.anchoredPosition.y - eqRect.rect.height - 4f);
                     }
                 }
 
                 ui = root.AddComponent<AccessoryWindowUi>();
                 ui.window = window;
-                ui.EnsureSideButtons();
-                ui.EnsureAccessoryTab();
 
                 int windowId = window.GetInstanceID();
                 if (_loggedWindows.Add(windowId))
@@ -176,8 +172,7 @@ namespace WorldboxAccessories
                 }
             }
 
-            Transform byName = content.Find("content_more_icons");
-            return byName;
+            return content.Find("content_more_icons");
         }
 
         private static Transform FindVisibleMainContent(UnitWindow window)
@@ -218,42 +213,6 @@ namespace WorldboxAccessories
             }
 
             return path;
-        }
-
-        /// <summary>在人物窗口左侧放置模式切换按钮，避免遮挡标题文字。</summary>
-        private void EnsureSideButtons()
-        {
-            if (window == null)
-            {
-                return;
-            }
-
-            if (_toggleSideLabel == null)
-            {
-                string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
-                Button toggle = AccessoryUiCore.CreateButton(window.transform, "AccessoryModeButton", modeKey, AccessoryUiCore.SPRITE_BUTTON, 10, () =>
-                {
-                    ShowAllSlots = !ShowAllSlots;
-                    if (window != null)
-                    {
-                        AccessoryWindowUi ui = window.GetComponentInChildren<AccessoryWindowUi>(true);
-                        if (ui != null)
-                        {
-                            ui.Refresh();
-                        }
-                    }
-                });
-                RectTransform rect = toggle.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0f, 0.5f);
-                rect.anchorMax = new Vector2(0f, 0.5f);
-                rect.pivot = new Vector2(1f, 0.5f);
-                rect.anchoredPosition = new Vector2(-10f, 0f);
-                rect.sizeDelta = new Vector2(84f, 24f);
-                toggle.transform.SetAsLastSibling();
-                _toggleSideLabel = toggle.GetComponentInChildren<LocalizedText>(true);
-                TipButton tip = toggle.gameObject.AddComponent<TipButton>();
-                tip.textOnClick = "accessory.window.toggle_tooltip";
-            }
         }
 
         /// <summary>注册饰品编辑器页签：克隆原版 traits 页签并挂入 WindowMetaTabButtonsContainer。</summary>
@@ -385,22 +344,35 @@ namespace WorldboxAccessories
 
             container.refillTabsWithContent();
 
+            if (!_tabCallbacksHooked)
+            {
+                _tabCallbacksHooked = true;
+                container.addTabShowCallback(OnContainerTabShow);
+            }
+
             if (!container.isActiveTab(tab))
             {
                 page.gameObject.SetActive(false);
             }
+        }
 
-            if (mainTab != null)
+        private void OnContainerTabShow(WindowMetaTab tab)
+        {
+            Refresh();
+            if (window != null)
             {
-                bool mainActive = container.isActiveTab(mainTab);
-                if (!mainActive)
+                Transform content = window.transform.Find("Background/Scroll View/Viewport/Content");
+                if (content != null)
                 {
-                    gameObject.SetActive(false);
-                }
-                else if (!gameObject.activeSelf)
-                {
-                    gameObject.SetActive(true);
-                    Refresh();
+                    Transform page = content.Find("content_accessory_editor");
+                    if (page != null)
+                    {
+                        ActorAccessoryEditor editor = page.GetComponent<ActorAccessoryEditor>();
+                        if (editor != null)
+                        {
+                            editor.RefreshForDisplay();
+                        }
+                    }
                 }
             }
         }
@@ -445,13 +417,30 @@ namespace WorldboxAccessories
             }
         }
 
-        private void RefreshSideToggleLabel()
+        private bool IsMainTabActive()
         {
-            if (_toggleSideLabel != null)
+            if (window == null)
             {
-                string modeKey = ShowAllSlots ? "accessory.window.show_all" : "accessory.window.show_equipped";
-                _toggleSideLabel.setKeyAndUpdate(modeKey);
+                return true;
             }
+
+            WindowMetaTabButtonsContainer container = null;
+            if (window._button_trait_editor != null)
+            {
+                container = window._button_trait_editor.container;
+            }
+
+            if (container == null)
+            {
+                container = window.GetComponentInChildren<WindowMetaTabButtonsContainer>(true);
+            }
+
+            if (container == null || container.tab_default == null)
+            {
+                return true;
+            }
+
+            return container.isActiveTab(container.tab_default);
         }
 
         internal void Refresh()
@@ -462,17 +451,15 @@ namespace WorldboxAccessories
             }
 
             Actor actor = window.actor;
-            if (actor == null)
+            if (actor == null || !IsMainTabActive())
             {
                 gameObject.SetActive(false);
                 return;
             }
 
             AccessoryUiCore.ClearChildren(transform);
-            EnsureSideButtons();
-            RefreshSideToggleLabel();
 
-            // 按种类汇总槽位（种类按 order 升序、同 order 按注册顺序）
+            // 按种类汇总已佩戴饰品（种类按 order 升序、同 order 按注册顺序；含超限槽位）
             List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
             IReadOnlyList<AccessoryTypeAsset> allTypes = AccessoryTypeAssetLibrary.instance.getAll();
             for (int i = 0; i < allTypes.Count; i++)
@@ -480,146 +467,65 @@ namespace WorldboxAccessories
                 types.Add(allTypes[i]);
             }
 
-            List<int> originalIndex = new List<int>();
+            List<int> orderIndices = new List<int>();
             for (int i = 0; i < types.Count; i++)
             {
-                originalIndex.Add(i);
+                orderIndices.Add(i);
             }
 
-            originalIndex.Sort((a, b) =>
+            orderIndices.Sort((a, b) =>
             {
                 int byOrder = types[a].order.CompareTo(types[b].order);
                 return byOrder != 0 ? byOrder : a.CompareTo(b);
             });
 
             List<SlotEntry> entries = new List<SlotEntry>();
-            for (int t = 0; t < originalIndex.Count; t++)
+            for (int t = 0; t < orderIndices.Count; t++)
             {
-                AccessoryTypeAsset typeAsset = types[originalIndex[t]];
-                int maxSlots = actor.getAccessoryMaxSlots(typeAsset.id);
+                AccessoryTypeAsset typeAsset = types[orderIndices[t]];
                 IReadOnlyList<Accessory> worn = actor.getAccessories(typeAsset.id);
-
-                Dictionary<int, Accessory> wornBySlot = new Dictionary<int, Accessory>();
                 for (int i = 0; i < worn.Count; i++)
                 {
-                    wornBySlot[worn[i].slot] = worn[i];
-                }
-
-                if (ShowAllSlots)
-                {
-                    for (int slot = 0; slot < maxSlots; slot++)
-                    {
-                        wornBySlot.TryGetValue(slot, out Accessory acc);
-                        entries.Add(new SlotEntry { typeId = typeAsset.id, slot = slot, accessory = acc, typeAsset = typeAsset });
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < worn.Count; i++)
+                    if (worn[i].asset != null)
                     {
                         entries.Add(new SlotEntry { typeId = typeAsset.id, slot = worn[i].slot, accessory = worn[i], typeAsset = typeAsset });
                     }
                 }
-
-                // 超限槽位：因槽位收缩保留的已佩戴实例仍渲染
-                List<Accessory> overLimit = new List<Accessory>();
-                for (int i = 0; i < worn.Count; i++)
-                {
-                    if (worn[i].slot >= maxSlots)
-                    {
-                        overLimit.Add(worn[i]);
-                    }
-                }
-
-                overLimit.Sort((a, b) => a.slot.CompareTo(b.slot));
-                for (int i = 0; i < overLimit.Count; i++)
-                {
-                    bool already = false;
-                    if (!ShowAllSlots)
-                    {
-                        already = true; // 已佩戴模式只包含一次
-                    }
-
-                    if (!already)
-                    {
-                        entries.Add(new SlotEntry { typeId = typeAsset.id, slot = overLimit[i].slot, accessory = overLimit[i], typeAsset = typeAsset });
-                    }
-                }
             }
 
-            bool anyContent = entries.Count > 0;
-            bool allSlotsEmpty = true;
-            for (int i = 0; i < entries.Count; i++)
+            if (entries.Count == 0)
             {
-                if (entries[i].accessory != null)
-                {
-                    allSlotsEmpty = false;
-                    break;
-                }
-            }
-
-            if (!ShowAllSlots && allSlotsEmpty)
-            {
-                // 仅已佩戴且无饰品：保留标题与切换按钮，隐藏格子区
-                gameObject.SetActive(true);
-                BuildHeader(actor);
-                return;
-            }
-
-            if (!anyContent)
-            {
+                // 主信息页签：未佩戴任何饰品时隐藏
                 gameObject.SetActive(false);
                 return;
             }
+
+            entries.Sort((a, b) =>
+            {
+                int byOrder = a.typeAsset.order.CompareTo(b.typeAsset.order);
+                if (byOrder != 0)
+                {
+                    return byOrder;
+                }
+
+                int byType = types.IndexOf(a.typeAsset).CompareTo(types.IndexOf(b.typeAsset));
+                if (byType != 0)
+                {
+                    return byType;
+                }
+
+                return a.slot.CompareTo(b.slot);
+            });
 
             gameObject.SetActive(true);
 
             RectTransform rootRect = transform as RectTransform;
             if (rootRect != null)
             {
-                rootRect.sizeDelta = new Vector2(rootRect.sizeDelta.x, 68f);
+                rootRect.sizeDelta = new Vector2(214f, 68f);
             }
 
-            VerticalLayoutGroup oldVertical = gameObject.GetComponent<VerticalLayoutGroup>();
-            if (oldVertical != null)
-            {
-                UnityEngine.Object.Destroy(oldVertical);
-            }
-
-            BuildHeader(actor);
-
-            if (entries.Count == 0)
-            {
-                return;
-            }
-
-            float x = 4f;
-            for (int i = 0; i < entries.Count; i++)
-            {
-                if (i > 0)
-                {
-                    // 相邻槽位之间的分隔栏（原版 UI 组件，不新增贴图）
-                    GameObject separator = AccessoryUiCore.CreateUIObject("Separator", transform);
-                    RectTransform sepRect = separator.GetComponent<RectTransform>();
-                    sepRect.anchorMin = new Vector2(0f, 1f);
-                    sepRect.anchorMax = new Vector2(0f, 1f);
-                    sepRect.pivot = new Vector2(0f, 1f);
-                    sepRect.anchoredPosition = new Vector2(x, -30f);
-                    sepRect.sizeDelta = new Vector2(4f, 28f);
-                    Image sepImage = separator.AddComponent<Image>();
-                    sepImage.color = new Color(1f, 1f, 1f, 0.25f);
-                    sepImage.raycastTarget = false;
-                    x += 4f + 4f;
-                }
-
-                CreateCell(transform, entries[i], x);
-                x += 36f + 4f;
-            }
-        }
-
-        private void BuildHeader(Actor actor)
-        {
-            // 标题：与原版“概况”(ui_general:overview) 标题居中对齐
+            // 标题：与原版“概况”标题居中对齐
             LocalizedText title = AccessoryUiCore.CreateText(transform, "Title", "accessory.window.title", 12, TextAnchor.MiddleCenter, Color.white);
             RectTransform titleRect = title.GetComponent<RectTransform>();
             titleRect.anchorMin = new Vector2(0f, 1f);
@@ -628,23 +534,34 @@ namespace WorldboxAccessories
             titleRect.anchoredPosition = new Vector2(0f, 0f);
             titleRect.sizeDelta = new Vector2(0f, 22f);
 
-            EnsureSideButtons();
-            RefreshSideToggleLabel();
+            // 仅渲染已佩戴饰品，槽位贴图直接相连（无间隔、无分隔栏）
+            float x = 4f;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                SlotEntry entry = entries[i];
+                GameObject cellGo = CreateSlotCell(transform, entry.typeAsset, entry.typeId, entry.slot, entry.accessory, x, -27f);
+                AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
+                cell.owner = this;
+                cell.typeId = entry.typeId;
+                cell.slot = entry.slot;
+                cell.accessory = entry.accessory;
+                x += 36f;
+            }
         }
 
-        private void CreateCell(Transform parent, SlotEntry entry, float x)
+        /// <summary>创建单个槽位格子（主信息页签与编辑器页签共用；贴图与编辑器按钮一致）。</summary>
+        internal static GameObject CreateSlotCell(Transform parent, AccessoryTypeAsset typeAsset, string typeId, int slot, Accessory accessory, float x, float y)
         {
-            GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + entry.slot, parent);
+            GameObject cellGo = AccessoryUiCore.CreateUIObject("Slot_" + slot, parent);
             RectTransform cellRect = cellGo.GetComponent<RectTransform>();
             cellRect.anchorMin = new Vector2(0f, 1f);
             cellRect.anchorMax = new Vector2(0f, 1f);
             cellRect.pivot = new Vector2(0f, 1f);
-            cellRect.anchoredPosition = new Vector2(x, -27f);
+            cellRect.anchoredPosition = new Vector2(x, y);
             cellRect.sizeDelta = new Vector2(36f, 36f);
 
-            AccessoryAsset asset = entry.accessory != null ? entry.accessory.asset : null;
-            // 与编辑器饰品按钮一致的贴图与着色
-            Color bgColor = entry.accessory != null
+            AccessoryAsset asset = accessory != null ? accessory.asset : null;
+            Color bgColor = accessory != null
                 ? new Color(1f, 0.86f, 0.45f, 1f)
                 : new Color(0.55f, 0.58f, 0.66f, 1f);
             Image bg = cellGo.AddComponent<Image>();
@@ -654,9 +571,9 @@ namespace WorldboxAccessories
                 customBg = AccessoryUiCore.GetCustomSprite(asset.path_background);
             }
 
-            if (customBg == null && entry.typeAsset != null)
+            if (customBg == null && typeAsset != null)
             {
-                customBg = AccessoryUiCore.GetCustomSprite(entry.typeAsset.path_slot_background);
+                customBg = AccessoryUiCore.GetCustomSprite(typeAsset.path_slot_background);
             }
 
             if (customBg != null)
@@ -700,25 +617,21 @@ namespace WorldboxAccessories
             {
                 tip.textOnClick = asset.name;
                 tip.textOnClickDescription = asset.description;
-                string extra = (entry.typeAsset != null ? entry.typeAsset.name : entry.typeId) + " / " + asset.rarity;
-                if (entry.accessory != null && !entry.accessory.is_infinite_durability)
+                string extra = (typeAsset != null ? typeAsset.name : typeId) + " / " + asset.rarity;
+                if (accessory != null && !accessory.is_infinite_durability)
                 {
-                    extra += " / " + entry.accessory.durability + "/" + entry.accessory.max_durability;
+                    extra += " / " + accessory.durability + "/" + accessory.max_durability;
                 }
 
                 tip.text_description_2 = extra;
             }
-            else if (entry.typeAsset != null)
+            else if (typeAsset != null)
             {
-                tip.textOnClick = entry.typeAsset.name;
-                tip.textOnClickDescription = entry.typeAsset.id + " #" + entry.slot;
+                tip.textOnClick = typeAsset.name;
+                tip.textOnClickDescription = typeAsset.id + " #" + slot;
             }
 
-            AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
-            cell.owner = this;
-            cell.typeId = entry.typeId;
-            cell.slot = entry.slot;
-            cell.accessory = entry.accessory;
+            return cellGo;
         }
 
         // ---------- 拖拽排序 ----------
@@ -758,7 +671,6 @@ namespace WorldboxAccessories
                 actor.swapAccessorySlots(source.typeId, source.slot, target.slot);
             }
 
-            _builtSignature++;
             Refresh();
         }
 

@@ -6,8 +6,8 @@ using UnityEngine.UI;
 namespace WorldboxAccessories
 {
     /// <summary>
-    /// 饰品编辑器：作为人物窗口页签内容（由 WindowMetaTabButtonsContainer 管理显示/隐藏），
-    /// 样式复用原版 traits_editor 的标题栏与说明节点。
+    /// 饰品编辑器：作为人物窗口页签内容（由 WindowMetaTabButtonsContainer 管理显示/隐藏）。
+    /// 结构：原版 traits_editor 标题栏 → 说明 → 饰品栏位（渲染所有栏位）→ 按分组渲染所有饰品。
     /// </summary>
     public class ActorAccessoryEditor : MonoBehaviour
     {
@@ -15,14 +15,19 @@ namespace WorldboxAccessories
 
         internal Actor actor;
         private UnitWindow _window;
+        private Transform _slotsRoot;
+        private LayoutElement _slotsLayout;
         private Transform _itemsRoot;
         private LayoutElement _itemsLayout;
         private LayoutElement _pageLayout;
         private RectTransform _contentRect;
+
         private const float PAGE_WIDTH = 214f;   // 原版 content_traits_editor/tab_title_container_counting 宽度
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
-        private float _availableWidth = INNER_WIDTH;
+        private const float CELL_SIZE = 36f;
+        private const float CELL_STEP = 36f;     // 槽位直接相连，无间隔
+
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
 
         /// <summary>在人物窗口 Content 下创建/获取饰品编辑器页内容节点。</summary>
@@ -43,7 +48,7 @@ namespace WorldboxAccessories
                 pageRect.anchorMax = new Vector2(0.5f, 1f);
                 pageRect.pivot = new Vector2(0.5f, 1f);
                 pageRect.anchoredPosition = Vector2.zero;
-                pageRect.sizeDelta = new Vector2(PAGE_WIDTH, 120f);
+                pageRect.sizeDelta = new Vector2(PAGE_WIDTH, 140f);
 
                 VerticalLayoutGroup layout = page.AddComponent<VerticalLayoutGroup>();
                 layout.childControlWidth = false;
@@ -101,9 +106,20 @@ namespace WorldboxAccessories
 
             editor._window = window;
             editor.actor = window.actor;
-            editor._availableWidth = INNER_WIDTH;
             editor.Rebuild();
             return editor;
+        }
+
+        private void ApplyPageWidth()
+        {
+            if (_pageLayout == null)
+            {
+                return;
+            }
+
+            _pageLayout.preferredWidth = PAGE_WIDTH;
+            _pageLayout.minWidth = PAGE_WIDTH;
+            _pageLayout.flexibleWidth = 0f;
         }
 
         private void BuildPage(UnitWindow window, Transform content)
@@ -112,7 +128,7 @@ namespace WorldboxAccessories
             Transform templateTitle = templateTraits != null ? templateTraits.Find("tab_title_container_counting") : null;
             Transform templateDesc = templateTraits != null ? templateTraits.Find("Description") : null;
 
-            // 标题栏：复用原版 traits_editor 的标题栏样式
+            // 标题栏：复用原版 traits_editor 的标题栏样式（固定 214 宽）
             if (templateTitle != null)
             {
                 GameObject titleClone = UnityEngine.Object.Instantiate(templateTitle.gameObject, transform, false);
@@ -154,7 +170,7 @@ namespace WorldboxAccessories
                 titleLayout.flexibleWidth = 0f;
             }
 
-            // 说明：复用原版 traits_editor 的 Description 样式
+            // 说明：复用原版 traits_editor 的 Description 样式（固定 210 宽）
             if (templateDesc != null)
             {
                 GameObject descClone = UnityEngine.Object.Instantiate(templateDesc.gameObject, transform, false);
@@ -174,29 +190,108 @@ namespace WorldboxAccessories
                 descLayout.flexibleWidth = 0f;
             }
 
+            // 饰品栏位：位于说明下方、饰品分组列表上方，渲染所有栏位
+            GameObject slots = AccessoryUiCore.CreateUIObject("AccessorySlots", transform);
+            slots.GetComponent<RectTransform>().sizeDelta = new Vector2(INNER_WIDTH, CELL_SIZE);
+            _slotsLayout = AccessoryUiCore.SetLayoutElement(slots, INNER_WIDTH, CELL_SIZE);
+            _slotsLayout.flexibleWidth = 0f;
+            _slotsRoot = slots.transform;
+
+            // 分组列表
             GameObject items = AccessoryUiCore.CreateUIObject("Items", transform);
             items.GetComponent<RectTransform>().sizeDelta = new Vector2(INNER_WIDTH, 60f);
             _itemsLayout = AccessoryUiCore.SetLayoutElement(items, INNER_WIDTH, 60f);
             _itemsLayout.flexibleWidth = 0f;
             VerticalLayoutGroup itemsLayout = items.AddComponent<VerticalLayoutGroup>();
-            itemsLayout.childControlWidth = true;
+            itemsLayout.childControlWidth = false;
             itemsLayout.childControlHeight = true;
-            itemsLayout.childForceExpandWidth = true;
+            itemsLayout.childForceExpandWidth = false;
             itemsLayout.childForceExpandHeight = false;
+            itemsLayout.childAlignment = TextAnchor.UpperCenter;
             itemsLayout.spacing = 4f;
             _itemsRoot = items.transform;
         }
 
-        private void ApplyPageWidth()
+        /// <summary>刷新饰品栏位（编辑器页签：渲染所有种类全部栏位，含空位）。</summary>
+        private void RefreshSlots()
         {
-            if (_pageLayout == null)
+            if (_slotsRoot == null)
             {
                 return;
             }
 
-            _pageLayout.preferredWidth = PAGE_WIDTH;
-            _pageLayout.minWidth = PAGE_WIDTH;
-            _pageLayout.flexibleWidth = 0f;
+            AccessoryUiCore.ClearChildren(_slotsRoot);
+
+            if (actor == null)
+            {
+                _slotsRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
+            IReadOnlyList<AccessoryTypeAsset> allTypes = AccessoryTypeAssetLibrary.instance.getAll();
+            for (int i = 0; i < allTypes.Count; i++)
+            {
+                types.Add(allTypes[i]);
+            }
+
+            SortByOrder(types, t => t.order);
+
+            int perRow = Mathf.Max(1, (int)(INNER_WIDTH / CELL_STEP));
+            int index = 0;
+            for (int t = 0; t < types.Count; t++)
+            {
+                AccessoryTypeAsset typeAsset = types[t];
+                int maxSlots = actor.getAccessoryMaxSlots(typeAsset.id);
+                IReadOnlyList<Accessory> worn = actor.getAccessories(typeAsset.id);
+                Dictionary<int, Accessory> wornBySlot = new Dictionary<int, Accessory>();
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    wornBySlot[worn[i].slot] = worn[i];
+                }
+
+                for (int slot = 0; slot < maxSlots; slot++)
+                {
+                    wornBySlot.TryGetValue(slot, out Accessory acc);
+                    float x = (index % perRow) * CELL_STEP;
+                    float y = -(index / perRow) * CELL_STEP;
+                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, slot, acc, x, y);
+                    index++;
+                }
+
+                // 超限槽位（已佩戴但超出当前上限）同样渲染
+                List<Accessory> overLimit = new List<Accessory>();
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    if (worn[i].slot >= maxSlots)
+                    {
+                        overLimit.Add(worn[i]);
+                    }
+                }
+
+                overLimit.Sort((a, b) => a.slot.CompareTo(b.slot));
+                for (int i = 0; i < overLimit.Count; i++)
+                {
+                    float x = (index % perRow) * CELL_STEP;
+                    float y = -(index / perRow) * CELL_STEP;
+                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, overLimit[i].slot, overLimit[i], x, y);
+                    index++;
+                }
+            }
+
+            int rows = index == 0 ? 0 : (index + perRow - 1) / perRow;
+            float height = rows * CELL_SIZE;
+            _slotsRoot.gameObject.SetActive(rows > 0);
+            if (_slotsLayout != null)
+            {
+                _slotsLayout.preferredHeight = height > 0f ? height : 0f;
+                _slotsLayout.minHeight = height > 0f ? height : 0f;
+            }
+        }
+
+        internal void RefreshForDisplay()
+        {
+            Rebuild();
         }
 
         /// <summary>打开饰品编辑器页签。</summary>
@@ -280,6 +375,8 @@ namespace WorldboxAccessories
 
         internal void Rebuild()
         {
+            RefreshSlots();
+
             if (_itemsRoot == null)
             {
                 return;
@@ -295,7 +392,7 @@ namespace WorldboxAccessories
                 groups.Add(allGroups[i]);
             }
 
-            SortByOrder(groups);
+            SortByOrder(groups, g => g.order);
 
             List<AccessoryAsset> assets = new List<AccessoryAsset>();
             IReadOnlyList<AccessoryAsset> allAssets = AccessoryAssetLibrary.instance.getAll();
@@ -304,17 +401,9 @@ namespace WorldboxAccessories
                 assets.Add(allAssets[i]);
             }
 
-            SortAssets(assets);
+            SortByOrder(assets, a => a.order);
 
-            float width = INNER_WIDTH;
-            _availableWidth = width;
-            if (_pageLayout != null)
-            {
-                _pageLayout.preferredWidth = PAGE_WIDTH;
-                _pageLayout.minWidth = PAGE_WIDTH;
-            }
-
-            int columns = Mathf.Max(1, (int)((width + 4f) / 42f));
+            int columns = Mathf.Max(1, (int)((INNER_WIDTH + 4f) / 42f));
             float gridWidth = columns * 38f + (columns - 1) * 4f;
 
             float totalHeight = 0f;
@@ -330,21 +419,16 @@ namespace WorldboxAccessories
                     }
                 }
 
-                if (inGroup.Count == 0)
-                {
-                    continue;
-                }
-
+                // 参考 traits_editor 的分组样式：居中分组标题，使用原版字体与 group.color
                 GameObject header = AccessoryUiCore.CreateUIObject("Group_" + group.id, _itemsRoot);
-                AccessoryUiCore.SetLayoutElement(header, gridWidth, 20f);
-                header.GetComponent<LayoutElement>().flexibleWidth = 1f;
-                header.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, 20f);
+                AccessoryUiCore.SetLayoutElement(header, gridWidth, 22f);
+                header.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, 22f);
                 LocalizedText headerText = AccessoryUiCore.CreateText(
                     header.transform,
                     "Name",
                     group.name,
-                    13,
-                    TextAnchor.MiddleLeft,
+                    14,
+                    TextAnchor.MiddleCenter,
                     AccessoryUiCore.ParseColor(group.color, Color.white));
                 RectTransform headerTextRect = headerText.GetComponent<RectTransform>();
                 headerTextRect.anchorMin = Vector2.zero;
@@ -352,12 +436,18 @@ namespace WorldboxAccessories
                 headerTextRect.offsetMin = Vector2.zero;
                 headerTextRect.offsetMax = Vector2.zero;
 
+                totalHeight += 22f + 4f;
+
+                if (inGroup.Count == 0)
+                {
+                    continue;
+                }
+
                 int rows = (inGroup.Count + columns - 1) / columns;
                 float gridHeight = rows * 42f;
 
                 GameObject grid = AccessoryUiCore.CreateUIObject("Rows_" + group.id, _itemsRoot);
                 AccessoryUiCore.SetLayoutElement(grid, gridWidth, gridHeight);
-                grid.GetComponent<LayoutElement>().flexibleWidth = 0f;
                 grid.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, gridHeight);
                 GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
                 gridLayout.cellSize = new Vector2(38f, 38f);
@@ -374,64 +464,38 @@ namespace WorldboxAccessories
                     _buttons.Add(button);
                 }
 
-                totalHeight += 20f + 4f + gridHeight + 4f;
+                totalHeight += gridHeight + 4f;
             }
 
             if (_itemsLayout != null)
             {
-                _itemsLayout.preferredHeight = totalHeight > 0f ? totalHeight : 60f;
-                _itemsLayout.minHeight = totalHeight > 0f ? totalHeight : 60f;
-                _itemsLayout.preferredWidth = width;
-                _itemsLayout.minWidth = 0f;
+                _itemsLayout.preferredHeight = totalHeight > 0f ? totalHeight : 0f;
+                _itemsLayout.minHeight = totalHeight > 0f ? totalHeight : 0f;
             }
         }
 
-        private static void SortByOrder(List<AccessoryAssetGroup> groups)
+        private static void SortByOrder<T>(List<T> list, Func<T, int> orderGetter)
         {
             List<int> indices = new List<int>();
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < list.Count; i++)
             {
                 indices.Add(i);
             }
 
             indices.Sort((a, b) =>
             {
-                int byOrder = groups[a].order.CompareTo(groups[b].order);
+                int byOrder = orderGetter(list[a]).CompareTo(orderGetter(list[b]));
                 return byOrder != 0 ? byOrder : a.CompareTo(b);
             });
 
-            List<AccessoryAssetGroup> sorted = new List<AccessoryAssetGroup>();
+            List<T> sorted = new List<T>();
             for (int i = 0; i < indices.Count; i++)
             {
-                sorted.Add(groups[indices[i]]);
+                sorted.Add(list[indices[i]]);
             }
 
-            groups.Clear();
-            groups.AddRange(sorted);
-        }
-
-        private static void SortAssets(List<AccessoryAsset> assets)
-        {
-            List<int> indices = new List<int>();
-            for (int i = 0; i < assets.Count; i++)
-            {
-                indices.Add(i);
-            }
-
-            indices.Sort((a, b) =>
-            {
-                int byOrder = assets[a].order.CompareTo(assets[b].order);
-                return byOrder != 0 ? byOrder : a.CompareTo(b);
-            });
-
-            List<AccessoryAsset> sorted = new List<AccessoryAsset>();
-            for (int i = 0; i < indices.Count; i++)
-            {
-                sorted.Add(assets[indices[i]]);
-            }
-
-            assets.Clear();
-            assets.AddRange(sorted);
+            list.Clear();
+            list.AddRange(sorted);
         }
     }
 }
