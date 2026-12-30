@@ -238,7 +238,7 @@ WorldboxAccessories/
 
 ### 9. 验证与验收
 
-- [ ] AC-01 ~ AC-33 逐条自测通过
+- [ ] AC-01 ~ AC-31 逐条自测通过
 - [x] `dotnet build WorldboxAccessories.csproj` 0 错误 0 警告
 - [ ] NML 实机加载与热重载无异常、无重复注册/补丁/事件
 - [ ] 存档往返、缺失资产封存恢复、损坏数据与高版本场景验证
