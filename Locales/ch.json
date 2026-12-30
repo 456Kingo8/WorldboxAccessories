@@ -1,0 +1,12 @@
+{
+    "accessory.group.default": "預設",
+    "accessory.type.default": "通用",
+    "accessory.editor.title": "飾品編輯器",
+    "accessory.window.title": "飾品",
+    "accessory.window.show_all": "全部欄位",
+    "accessory.window.show_equipped": "僅已佩戴",
+    "accessory.window.toggle_tooltip": "切換顯示所有欄位 / 僅已佩戴",
+    "accessory.editor.open": "編輯",
+    "accessory.editor.description": "點擊佩戴/卸下 1 件",
+    "accessory.editor.close": "關閉"
+}
