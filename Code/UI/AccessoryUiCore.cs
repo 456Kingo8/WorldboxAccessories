@@ -74,6 +74,7 @@ namespace WorldboxAccessories
         internal static GameObject CreateUIObject(string name, Transform parent)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
+            go.layer = 5; // UI layer
             go.transform.SetParent(parent, false);
             return go;
         }

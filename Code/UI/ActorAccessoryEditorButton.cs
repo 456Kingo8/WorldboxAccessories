@@ -28,24 +28,16 @@ namespace WorldboxAccessories
                 _background = gameObject.AddComponent<Image>();
             }
 
-            Sprite sprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
-            if (sprite != null)
-            {
-                _background.sprite = sprite;
-            }
-
+            // 不再使用槽位背景，直接显示饰品贴图
+            _background.sprite = null;
+            _background.color = new Color(0f, 0f, 0f, 0f);
             _background.raycastTarget = true;
 
             Button button = gameObject.AddComponent<Button>();
             button.targetGraphic = _background;
             button.onClick.AddListener(OnLeftClick);
 
-            _outline = gameObject.AddComponent<Outline>();
-            _outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
-            _outline.effectDistance = new Vector2(1.5f, -1.5f);
-            _outline.useGraphicAlpha = true;
-            _outline.enabled = false;
-
+            Image iconImage = null;
             if (!string.IsNullOrEmpty(asset.path_icon))
             {
                 Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
@@ -55,14 +47,20 @@ namespace WorldboxAccessories
                     RectTransform rect = iconGo.GetComponent<RectTransform>();
                     rect.anchorMin = Vector2.zero;
                     rect.anchorMax = Vector2.one;
-                    rect.offsetMin = new Vector2(3f, 3f);
-                    rect.offsetMax = new Vector2(-3f, -3f);
-                    Image icon = iconGo.AddComponent<Image>();
-                    icon.sprite = iconSprite;
-                    icon.raycastTarget = false;
-                    icon.preserveAspect = true;
+                    rect.offsetMin = Vector2.zero;
+                    rect.offsetMax = Vector2.zero;
+                    iconImage = iconGo.AddComponent<Image>();
+                    iconImage.sprite = iconSprite;
+                    iconImage.raycastTarget = false;
+                    iconImage.preserveAspect = true;
                 }
             }
+
+            _outline = (iconImage != null ? iconImage.gameObject : gameObject).AddComponent<Outline>();
+            _outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
+            _outline.effectDistance = new Vector2(1.5f, -1.5f);
+            _outline.useGraphicAlpha = true;
+            _outline.enabled = false;
 
             if (GetComponent<CanvasGroup>() == null)
             {
@@ -113,9 +111,7 @@ namespace WorldboxAccessories
             bool equipped = editor.actor.getAccessory(asset.id) != null;
             if (_background != null)
             {
-                _background.color = equipped
-                    ? new Color(1f, 0.72f, 0.1f, 1f)
-                    : new Color(0.5f, 0.53f, 0.6f, 1f);
+                _background.color = new Color(0f, 0f, 0f, 0f);
             }
 
             if (_outline != null)

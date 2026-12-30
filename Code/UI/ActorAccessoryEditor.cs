@@ -26,7 +26,7 @@ namespace WorldboxAccessories
         private const float DESC_WIDTH = 210f;   // 原版 Description 宽度
         private const float INNER_WIDTH = 206f;  // 页内条目可用宽度
         private const float CELL_SIZE = 28f;
-        private const float CELL_STEP = 28f;     // 槽位直接相连，无间隔
+        private const float CELL_STEP = 29f;     // 28 格 + 1 像素空隙
 
         private readonly List<ActorAccessoryEditorButton> _buttons = new List<ActorAccessoryEditorButton>();
         private readonly Dictionary<string, List<string>> _savedGroupOrder = new Dictionary<string, List<string>>();
@@ -427,7 +427,7 @@ namespace WorldboxAccessories
             }
 
             int rows = index == 0 ? 0 : (index + perRow - 1) / perRow;
-            float height = rows * CELL_SIZE;
+            float height = rows == 0 ? 0f : rows * CELL_SIZE + (rows - 1) * 1f;
             _slotsRoot.gameObject.SetActive(rows > 0);
             if (_slotsLayout != null)
             {
@@ -654,13 +654,19 @@ namespace WorldboxAccessories
                 groove.GetComponent<RectTransform>().sizeDelta = new Vector2(gridWidth, grooveHeight);
                 Image grooveBg = groove.AddComponent<Image>();
                 Sprite grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
+                if (grooveSprite == null)
+                {
+                    grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
+                }
+
                 if (grooveSprite != null)
                 {
                     grooveBg.sprite = grooveSprite;
                     grooveBg.type = Image.Type.Sliced;
                 }
 
-                grooveBg.color = new Color(0.24f, 0.24f, 0.27f, 1f);
+                // 浅色凹槽背景，确保在窗口底色上可见
+                grooveBg.color = new Color(0.48f, 0.48f, 0.53f, 1f);
                 grooveBg.raycastTarget = false;
 
                 LayoutGroupExt.GridLayoutGroupExtended gridLayout = groove.AddComponent<LayoutGroupExt.GridLayoutGroupExtended>();
