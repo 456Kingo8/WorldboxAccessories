@@ -1,19 +1,13 @@
 {
-    "accessory.type.default": "General",
+    "accessory.group.default": "General",
     "accessory.editor.title": "Accessory Editor",
-    "accessory.window.title": "Accessories",
-    "accessory.window.show_all": "All Slots",
-    "accessory.window.show_equipped": "Equipped Only",
-    "accessory.window.toggle_tooltip": "Toggle between all slots and equipped only",
-    "accessory.editor.open": "Edit",
     "accessory.editor.description": "Left-click to equip 1, right-click to unequip 1",
-    "accessory.editor.close": "Close",
+    "accessory.window.title": "Accessories",
     "accessory.rarity_common": "Common Accessory",
     "accessory.rarity_rare": "Rare Accessory",
     "accessory.rarity_epic": "Epic Accessory",
     "accessory.rarity_legendary": "Legendary Accessory",
     "accessory.durability_infinite": "Infinite",
     "accessory.max_repeat": "Max Worn",
-    "accessory.repeat_infinite": "Infinite",
-    "accessory_max_repeat": "Max Worn"
+    "accessory.repeat_infinite": "Infinite"
 }
