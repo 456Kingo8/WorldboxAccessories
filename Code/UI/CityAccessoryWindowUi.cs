@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,6 +17,22 @@ namespace WorldboxAccessories
         internal const string TITLE_NAME = "tab_title_container_accessories";
         internal const string LEGACY_RES_NAME = "content_city_accessory_resources";
         internal const string LEGACY_FOOD_NAME = "content_city_accessory_food";
+
+        private sealed class CityHeaderHook
+        {
+            internal Transform header;
+
+            internal void OnTabShow(WindowMetaTab tab)
+            {
+                if (header != null)
+                {
+                    header.gameObject.SetActive(true);
+                }
+            }
+        }
+
+        private static readonly ConditionalWeakTable<WindowMetaTabButtonsContainer, CityHeaderHook> _headerHooks =
+            new ConditionalWeakTable<WindowMetaTabButtonsContainer, CityHeaderHook>();
 
         internal static void AttachOrRefresh(CityWindow window)
         {
@@ -83,6 +100,7 @@ namespace WorldboxAccessories
                 EnsureTopElements(contentRoot, page);
 
                 EnsureTab(window, page);
+                EnsureHeaderHook(window, page.headerElement);
                 page.Refresh();
             }
             catch (Exception e)
@@ -167,6 +185,34 @@ namespace WorldboxAccessories
             if (page != null)
             {
                 page.transform.SetAsLastSibling();
+            }
+        }
+
+        private static void EnsureHeaderHook(CityWindow window, Transform header)
+        {
+            if (window == null || header == null)
+            {
+                return;
+            }
+
+            WindowMetaTabButtonsContainer container = window.scroll_window != null ? window.scroll_window.tabs : null;
+            if (container == null)
+            {
+                return;
+            }
+
+            CityHeaderHook hook;
+            if (!_headerHooks.TryGetValue(container, out hook))
+            {
+                hook = new CityHeaderHook();
+                _headerHooks.Add(container, hook);
+                container.addTabShowCallback(hook.OnTabShow);
+            }
+
+            hook.header = header;
+            if (!header.gameObject.activeSelf)
+            {
+                header.gameObject.SetActive(true);
             }
         }
 
@@ -345,7 +391,6 @@ namespace WorldboxAccessories
 
             Transform[] elements =
             {
-                page.headerElement,
                 page.titleElement,
                 page.transform
             };
@@ -361,7 +406,7 @@ namespace WorldboxAccessories
 
             if (!container.isActiveTab(tab))
             {
-                // 只隐藏本页签独占元素；Header 由当前激活的原版页签管理，避免误隐藏
+                // 只隐藏本页签独占元素；Header 由页签显示回调保持常驻显示
                 if (page.titleElement != null)
                 {
                     page.titleElement.gameObject.SetActive(false);
