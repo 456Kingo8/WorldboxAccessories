@@ -93,8 +93,10 @@ namespace WorldboxAccessories
 
             comp.Place(acc);
             target.setStatsDirty();
+            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(target);
             AccessoryDispatch.DispatchOnEquip(acc, target);
             AccessoryAPI.RaiseEquipped(acc);
+            AccessoryUi.RefreshVanillaContainers(target, vanillaState);
             AccessoryPersistence.Save(target);
             ModLog.Info("accessory equipped (source=" + source + ", asset=" + asset.id + ", uid=" + acc.uid
                 + ", actor=" + (target.data != null ? target.data.id.ToString() : "?") + ")");

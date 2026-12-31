@@ -115,8 +115,10 @@ namespace WorldboxAccessories
 
             actor.setStatsDirty();
             result = accessory;
+            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
             AccessoryDispatch.DispatchOnEquip(accessory, actor);
             AccessoryAPI.RaiseEquipped(accessory);
+            AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
             AccessoryPersistence.Save(actor);
             return AccessoryEquipResult.Success;
         }
@@ -136,6 +138,8 @@ namespace WorldboxAccessories
                 return false;
             }
 
+            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
+
             // 卸下回调执行时实例与槽位仍可读
             AccessoryDispatch.DispatchOnUnequip(accessory, actor);
 
@@ -144,6 +148,7 @@ namespace WorldboxAccessories
             accessory.is_equipped = false;
 
             AccessoryAPI.RaiseUnequipped(accessory);
+            AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
             accessory.wearer = null;
             AccessoryPersistence.Save(actor);
             return true;
