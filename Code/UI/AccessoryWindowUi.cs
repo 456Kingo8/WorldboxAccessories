@@ -319,6 +319,18 @@ namespace WorldboxAccessories
                 return;
             }
 
+            // 初始位置放在装备编辑器页签按钮下方（同属页签栏）
+            if (window._button_equipment_editor != null
+                && window._button_equipment_editor.transform != null
+                && window._button_equipment_editor.transform.parent == tabsParent)
+            {
+                existing.SetSiblingIndex(window._button_equipment_editor.transform.GetSiblingIndex() + 1);
+            }
+            else if (template != null && template.transform != null && template.transform.parent == tabsParent)
+            {
+                existing.SetSiblingIndex(template.transform.GetSiblingIndex() + 1);
+            }
+
             WindowMetaTab tab = existing.GetComponent<WindowMetaTab>();
             if (tab == null)
             {
