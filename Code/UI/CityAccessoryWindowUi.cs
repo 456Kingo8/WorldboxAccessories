@@ -239,6 +239,36 @@ namespace WorldboxAccessories
             return page;
         }
 
+        private static Transform FindFamilyTab(WindowMetaTabButtonsContainer container, Transform tabsParent)
+        {
+            if (container != null && container._tabs != null)
+            {
+                for (int i = 0; i < container._tabs.Count; i++)
+                {
+                    WindowMetaTab tab = container._tabs[i];
+                    if (tab != null && tab.gameObject != null
+                        && tab.gameObject.name.IndexOf("Family", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return tab.transform;
+                    }
+                }
+            }
+
+            if (tabsParent != null)
+            {
+                for (int i = 0; i < tabsParent.childCount; i++)
+                {
+                    Transform child = tabsParent.GetChild(i);
+                    if (child != null && child.name.IndexOf("Family", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return child;
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private static void EnsureTab(CityWindow window, CityAccessoryWarehousePage page)
         {
             WindowMetaTabButtonsContainer container = window.scroll_window != null ? window.scroll_window.tabs : null;
@@ -278,17 +308,33 @@ namespace WorldboxAccessories
             }
 
             Transform existing = tabsParent.Find(TAB_NAME);
+            bool created = false;
             if (existing == null)
             {
                 GameObject tabGo = UnityEngine.Object.Instantiate(template.gameObject, tabsParent, false);
                 tabGo.name = TAB_NAME;
                 tabGo.SetActive(true);
                 existing = tabGo.transform;
+                created = true;
             }
 
             if (existing == null)
             {
                 return;
+            }
+
+            // 初始位置放在城市“家庭”页签按钮下方
+            if (created)
+            {
+                Transform familyTab = FindFamilyTab(container, tabsParent);
+                if (familyTab != null)
+                {
+                    existing.SetSiblingIndex(familyTab.GetSiblingIndex() + 1);
+                }
+                else if (template != null && template.transform != null && template.transform.parent == tabsParent)
+                {
+                    existing.SetSiblingIndex(template.transform.GetSiblingIndex() + 1);
+                }
             }
 
             WindowMetaTab tab = existing.GetComponent<WindowMetaTab>();
