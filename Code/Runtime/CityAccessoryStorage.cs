@@ -237,46 +237,86 @@ namespace WorldboxAccessories
             return result;
         }
 
-        /// <summary>拖拽排序：交换两个仓库饰品在存储列表中的顺序并保存。</summary>
-        internal static bool SwapAccessoryOrder(City city, long uidA, long uidB)
+        /// <summary>按 UI 凹槽拖拽后的顺序写回指定种类的仓库饰品顺序并保存。</summary>
+        internal static void ApplyOrder(City city, string typeId, List<long> orderedUids)
         {
-            if (city == null || uidA == uidB)
+            if (city == null || string.IsNullOrEmpty(typeId) || orderedUids == null || orderedUids.Count <= 1)
             {
-                return false;
+                return;
             }
 
             EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
             if (state.locked)
             {
-                return false;
+                return;
             }
 
-            int indexA = -1;
-            int indexB = -1;
+            List<int> positions = new List<int>();
+            List<StoredAccessory> inType = new List<StoredAccessory>();
             for (int i = 0; i < state.accessories.Count; i++)
             {
-                long uid = state.accessories[i].uid;
-                if (uid == uidA)
+                StoredAccessory item = state.accessories[i];
+                AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
+                if (asset != null && asset.type == typeId)
                 {
-                    indexA = i;
-                }
-                else if (uid == uidB)
-                {
-                    indexB = i;
+                    positions.Add(i);
+                    inType.Add(item);
                 }
             }
 
-            if (indexA < 0 || indexB < 0)
+            if (inType.Count <= 1)
             {
-                return false;
+                return;
             }
 
-            StoredAccessory temp = state.accessories[indexA];
-            state.accessories[indexA] = state.accessories[indexB];
-            state.accessories[indexB] = temp;
+            Dictionary<long, StoredAccessory> byUid = new Dictionary<long, StoredAccessory>();
+            for (int i = 0; i < inType.Count; i++)
+            {
+                byUid[inType[i].uid] = inType[i];
+            }
+
+            List<StoredAccessory> reordered = new List<StoredAccessory>();
+            HashSet<long> used = new HashSet<long>();
+            for (int i = 0; i < orderedUids.Count; i++)
+            {
+                long uid = orderedUids[i];
+                if (!used.Contains(uid) && byUid.TryGetValue(uid, out StoredAccessory item))
+                {
+                    reordered.Add(item);
+                    used.Add(uid);
+                }
+            }
+
+            for (int i = 0; i < inType.Count; i++)
+            {
+                if (!used.Contains(inType[i].uid))
+                {
+                    reordered.Add(inType[i]);
+                }
+            }
+
+            bool changed = false;
+            for (int i = 0; i < reordered.Count; i++)
+            {
+                if (!ReferenceEquals(reordered[i], inType[i]))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+
+            if (!changed)
+            {
+                return;
+            }
+
+            for (int i = 0; i < positions.Count; i++)
+            {
+                state.accessories[positions[i]] = reordered[i];
+            }
+
             Save(city);
-            return true;
         }
 
         /// <summary>尝试把饰品存入城市仓库对应种类的栏位中；栏位已满或定义缺失时返回 false。</summary>

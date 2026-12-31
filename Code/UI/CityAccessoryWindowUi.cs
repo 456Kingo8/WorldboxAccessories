@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace WorldboxAccessories
@@ -421,6 +420,7 @@ namespace WorldboxAccessories
         {
             try
             {
+                CaptureCurrentOrder();
                 ClearSections();
                 if (city == null)
                 {
@@ -506,10 +506,51 @@ namespace WorldboxAccessories
             types.AddRange(sorted);
         }
 
+        /// <summary>拖拽由 DraggableLayoutElement（凹槽自带）完成；刷新前捕获当前视觉顺序并写回仓库。</summary>
+        private void CaptureCurrentOrder()
+        {
+            if (city == null)
+            {
+                return;
+            }
+
+            for (int s = 0; s < _sections.Count; s++)
+            {
+                GameObject section = _sections[s];
+                if (section == null || !section.name.StartsWith("AccessoryTypeSlot_"))
+                {
+                    continue;
+                }
+
+                string typeId = section.name.Substring("AccessoryTypeSlot_".Length);
+                Transform grid = section.transform.Find("Items");
+                if (grid == null)
+                {
+                    continue;
+                }
+
+                List<long> order = new List<long>();
+                for (int i = 0; i < grid.childCount; i++)
+                {
+                    Transform child = grid.GetChild(i);
+                    if (child != null && child.name.StartsWith("AccessorySlot_"))
+                    {
+                        if (long.TryParse(child.name.Substring("AccessorySlot_".Length), out long uid))
+                        {
+                            order.Add(uid);
+                        }
+                    }
+                }
+
+                if (order.Count > 1)
+                {
+                    CityAccessoryStorage.ApplyOrder(city, typeId, order);
+                }
+            }
+        }
+
         private void ClearSections()
         {
-            DestroySlotGhost();
-            _dragSource = null;
             for (int i = 0; i < _sections.Count; i++)
             {
                 if (_sections[i] != null)
@@ -579,15 +620,16 @@ namespace WorldboxAccessories
             gridRect.anchoredPosition = Vector2.zero;
             gridRect.sizeDelta = new Vector2(0f, gridHeight);
 
-            GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
+            // 凹槽使用原版 GridLayoutGroupExtended，DraggableLayoutElement 的拖拽换位由凹槽自带支持
+            LayoutGroupExt.GridLayoutGroupExtended gridLayout = grid.AddComponent<LayoutGroupExt.GridLayoutGroupExtended>();
             gridLayout.cellSize = new Vector2(cellSize, cellSize);
             gridLayout.spacing = new Vector2(spacing, spacing);
-            gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gridLayout.constraint = LayoutGroupExt.GridLayoutGroupExtended.Constraint.FixedColumnCount;
             gridLayout.constraintCount = columns;
             gridLayout.childAlignment = TextAnchor.UpperLeft;
             gridLayout.padding = new RectOffset(7, 7, 4, 4);
-            gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
-            gridLayout.startAxis = GridLayoutGroup.Axis.Horizontal;
+            gridLayout.startCorner = LayoutGroupExt.GridLayoutGroupExtended.Corner.UpperLeft;
+            gridLayout.startAxis = LayoutGroupExt.GridLayoutGroupExtended.Axis.Horizontal;
 
             for (int i = 0; i < inType.Count; i++)
             {
@@ -654,138 +696,11 @@ namespace WorldboxAccessories
             TipButton tip = cell.AddComponent<TipButton>();
             tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, durability, storedCount);
 
-            CityAccessorySlotDrag drag = cell.AddComponent<CityAccessorySlotDrag>();
-            drag.page = this;
-            drag.item = item;
-            drag.typeId = typeId;
-        }
-
-        // ---------- 仓库内拖拽排序 ----------
-
-        private CityAccessorySlotDrag _dragSource;
-        private GameObject _dragGhost;
-
-        internal void BeginSlotDrag(CityAccessorySlotDrag source, AccessoryAsset asset)
-        {
-            _dragSource = source;
-            DestroySlotGhost();
-            if (asset == null || string.IsNullOrEmpty(asset.path_icon))
-            {
-                return;
-            }
-
-            Sprite sprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
-            if (sprite == null)
-            {
-                return;
-            }
-
-            GameObject ghost = AccessoryUiCore.CreateUIObject("AccessoryDragGhost", transform);
-            RectTransform rect = ghost.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(20f, 20f);
-            Image img = ghost.AddComponent<Image>();
-            img.sprite = sprite;
-            img.color = new Color(1f, 1f, 1f, 0.85f);
-            img.raycastTarget = false;
-            img.preserveAspect = true;
-            CanvasGroup cg = ghost.AddComponent<CanvasGroup>();
-            cg.blocksRaycasts = false;
-            cg.interactable = false;
-            ghost.transform.SetAsLastSibling();
-            _dragGhost = ghost;
-        }
-
-        internal void UpdateSlotDrag(PointerEventData eventData)
-        {
-            if (_dragGhost == null || eventData == null)
-            {
-                return;
-            }
-
-            RectTransform parentRect = transform as RectTransform;
-            RectTransform ghostRect = _dragGhost.GetComponent<RectTransform>();
-            if (parentRect == null || ghostRect == null)
-            {
-                return;
-            }
-
-            Vector2 local;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, eventData.position, eventData.pressEventCamera, out local))
-            {
-                ghostRect.anchoredPosition = local;
-            }
-        }
-
-        internal void EndSlotDrag(CityAccessorySlotDrag source, PointerEventData eventData)
-        {
-            if (_dragSource == null)
-            {
-                return;
-            }
-
-            CityAccessorySlotDrag target = null;
-            if (eventData != null && eventData.pointerCurrentRaycast.gameObject != null)
-            {
-                target = eventData.pointerCurrentRaycast.gameObject.GetComponentInParent<CityAccessorySlotDrag>();
-            }
-
-            _dragSource = null;
-            DestroySlotGhost();
-
-            if (target == null || ReferenceEquals(target, source) || target.typeId != source.typeId || city == null)
-            {
-                return;
-            }
-
-            if (CityAccessoryStorage.SwapAccessoryOrder(city, source.item.uid, target.item.uid))
-            {
-                Refresh();
-            }
-        }
-
-        private void DestroySlotGhost()
-        {
-            if (_dragGhost != null)
-            {
-                UnityEngine.Object.Destroy(_dragGhost);
-                _dragGhost = null;
-            }
-        }
-    }
-
-    /// <summary>城市饰品仓库槽位拖拽：拖动到同种类另一槽位交换存储顺序。</summary>
-    public class CityAccessorySlotDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
-    {
-        internal CityAccessoryWarehousePage page;
-        internal StoredAccessory item;
-        internal string typeId;
-
-        public void OnBeginDrag(PointerEventData eventData)
-        {
-            if (page != null && item != null)
-            {
-                AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
-                page.BeginSlotDrag(this, asset);
-            }
-        }
-
-        public void OnDrag(PointerEventData eventData)
-        {
-            if (page != null)
-            {
-                page.UpdateSlotDrag(eventData);
-            }
-        }
-
-        public void OnEndDrag(PointerEventData eventData)
-        {
-            if (page != null)
-            {
-                page.EndSlotDrag(this, eventData);
-            }
+            // 原版凹槽拖拽：依赖 CanvasGroup + DraggableLayoutElement（与装备编辑器凹槽一致）
+            CanvasGroup canvasGroup = cell.AddComponent<CanvasGroup>();
+            canvasGroup.blocksRaycasts = true;
+            canvasGroup.interactable = true;
+            cell.AddComponent<DraggableLayoutElement>();
         }
     }
 }
