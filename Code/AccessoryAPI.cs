@@ -214,6 +214,7 @@ namespace WorldboxAccessories
         internal static void RaiseEquipped(Accessory accessory)
         {
             Action<Accessory> handlers = OnAccessoryEquipped;
+            try { AccessoryUi.RefreshStats(accessory != null ? accessory.wearer : null); } catch (Exception e) { ModLog.Error("stats refresh failed: " + e); }
             try { AccessoryUi.RefreshAll(); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
             if (handlers == null)
             {
@@ -237,6 +238,7 @@ namespace WorldboxAccessories
         internal static void RaiseUnequipped(Accessory accessory)
         {
             Action<Accessory> handlers = OnAccessoryUnequipped;
+            try { AccessoryUi.RefreshStats(accessory != null ? accessory.wearer : null); } catch (Exception e) { ModLog.Error("stats refresh failed: " + e); }
             try { AccessoryUi.RefreshAll(); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
             if (handlers == null)
             {

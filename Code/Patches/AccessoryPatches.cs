@@ -102,19 +102,27 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>受击：前缀可拦截本次伤害。</summary>
+    /// <summary>受击：前缀可取消本次伤害，但保留原版受击流程（trait/状态回调、受击反馈等）。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.getHit))]
     internal static class ActorGetHitPatch
     {
         [HarmonyPrefix]
-        private static bool Prefix(Actor __instance, BaseSimObject pAttacker)
+        private static bool Prefix(Actor __instance, BaseSimObject pAttacker, ref float pDamage, ref bool pCheckDamageReduction)
         {
             if (__instance == null)
             {
                 return true;
             }
 
-            return AccessoryDispatch.DispatchGetHit(__instance, pAttacker, __instance.current_tile);
+            if (!AccessoryDispatch.DispatchGetHit(__instance, pAttacker, __instance.current_tile))
+            {
+                // 清零伤害并跳过减伤与最低 1 点伤害修正（原版逻辑会把 <1 的伤害抬到 1），
+                // 但仍继续执行原版 getHit，使原版 trait（如荆棘反伤）与状态回调正常触发
+                pDamage = 0f;
+                pCheckDamageReduction = false;
+            }
+
+            return true;
         }
     }
 
@@ -142,24 +150,42 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>攻击：与原版 trait action_attack_target 同一调用点（Actor.attackTargetActions）。</summary>
-    [HarmonyPatch(typeof(Actor), nameof(Actor.attackTargetActions))]
-    internal static class ActorAttackTargetActionsPatch
+    /// <summary>
+    /// 攻击：在 MapBox.applyAttack 伤害结算前分发，返回 false 取消本次攻击（不造成伤害、不触发击杀/击退等），
+    /// 同时仍调用原版 attackTargetActions 以保留原版 trait 的 action_attack_target 行为。
+    /// </summary>
+    [HarmonyPatch(typeof(MapBox), nameof(MapBox.applyAttack))]
+    internal static class MapBoxApplyAttackPatch
     {
-        [HarmonyPostfix]
-        private static void Postfix(Actor __instance, BaseSimObject pTarget, WorldTile pTile)
+        [HarmonyPrefix]
+        private static bool Prefix(AttackData pData, BaseSimObject pTargetToCheck)
         {
-            if (__instance == null)
+            BaseSimObject initiator = pData.initiator;
+            if (initiator == null || !initiator.isActor() || initiator.a == null)
             {
-                return;
+                return true;
             }
 
-            // 原版调用点位于伤害结算之后，返回值不可回退已造成的伤害，仅短路后续饰品并记录
-            bool allowed = AccessoryDispatch.DispatchAttack(__instance, pTarget, pTile);
+            Actor attacker = initiator.a;
+            BaseSimObject target = pTargetToCheck != null ? pTargetToCheck : pData.target;
+            bool allowed = AccessoryDispatch.DispatchAttack(attacker, target, pData.hit_tile);
             if (!allowed)
             {
-                ModLog.Info("action_attack_target intercepted attack (actor=" + __instance.data.id + ")");
+                // 保留原版 trait 动作（其返回值在原版中不参与拦截），但跳过本次攻击的伤害与后续结算
+                try
+                {
+                    attacker.attackTargetActions(target, pData.hit_tile);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.Error("action_attack_target vanilla passthrough failed: " + e);
+                }
+
+                ModLog.Info("action_attack_target intercepted attack (actor=" + attacker.data.id + ")");
+                return false;
             }
+
+            return true;
         }
     }
 
@@ -195,21 +221,8 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>周期效果：与原版 trait 特殊效果同一更新节拍（Actor.u7_checkAugmentationEffects）。</summary>
-    [HarmonyPatch(typeof(Actor), "u7_checkAugmentationEffects")]
-    internal static class ActorAugmentationEffectsPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(Actor __instance)
-        {
-            if (__instance == null)
-            {
-                return;
-            }
-
-            AccessoryDispatch.DispatchPeriodic(__instance);
-        }
-    }
+    // 周期效果改在 Actor.updateAge（每 tick 对所有生物调用，主线程）触发：
+    // 原版 u7_checkAugmentationEffects 只会对拥有原版周期特质的生物执行，无特质生物不会调用。
 
     /// <summary>生物释放：清理佩戴者组件。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.Dispose))]
@@ -252,30 +265,21 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>死亡掉落注入：在 Actor.die 移除原版装备（takeAwayItems）之后触发饰品掉落。</summary>
+    /// <summary>
+    /// 死亡掉落：Actor.die 完成后触发饰品掉落。
+    /// 注：原版 takeAwayItems 仅在 hasEquipment() 为真时调用，注入在 takeAwayItems 之后会被该分支跳过，
+    /// 因此改为 Postfix，保证无原版装备的生物同样触发饰品掉落。
+    /// </summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.die))]
     internal static class ActorDieDropPatch
     {
-        private static readonly MethodInfo DropMethod = typeof(AccessoryDropService).GetMethod(
-            "DropOnDeath",
-            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-
-        [HarmonyTranspiler]
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        [HarmonyPostfix]
+        private static void Postfix(Actor __instance)
         {
-            List<CodeInstruction> codes = new List<CodeInstruction>(instructions);
-            for (int i = 0; i < codes.Count; i++)
+            if (__instance != null)
             {
-                MethodInfo mr = codes[i].operand as MethodInfo;
-                if (mr != null && mr.Name == "takeAwayItems" && mr.DeclaringType != null && mr.DeclaringType.Name == "Actor")
-                {
-                    codes.Insert(i + 1, new CodeInstruction(OpCodes.Ldarg_0));
-                    codes.Insert(i + 2, new CodeInstruction(OpCodes.Call, DropMethod));
-                    break;
-                }
+                AccessoryDropService.DropOnDeath(__instance);
             }
-
-            return codes;
         }
     }
 
@@ -293,14 +297,20 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>生物更新节拍上尝试拾取当前格的饰品掉落物。</summary>
+    /// <summary>生物更新节拍：周期效果触发与饰品掉落物拾取。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.updateAge))]
     internal static class ActorUpdateAgePatch
     {
         [HarmonyPostfix]
         private static void Postfix(Actor __instance)
         {
-            if (__instance != null && AccessoryDropService.HasDrops)
+            if (__instance == null)
+            {
+                return;
+            }
+
+            AccessoryDispatch.DispatchPeriodic(__instance);
+            if (AccessoryDropService.HasDrops)
             {
                 AccessoryDropService.TryPickup(__instance);
             }

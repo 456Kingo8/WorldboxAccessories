@@ -348,8 +348,14 @@ namespace WorldboxAccessories
 
         internal static void DispatchPeriodic(Actor actor)
         {
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp == null || actor == null)
+            if (actor == null || !actor.isAlive())
+            {
+                return;
+            }
+
+            // 直接查询已存在组件，避免每 tick 对无饰品生物执行存档恢复逻辑
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
+            if (comp == null)
             {
                 return;
             }

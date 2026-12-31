@@ -12,7 +12,7 @@ namespace WorldboxAccessories
     }
 
     /// <summary>
-    /// 饰品死亡掉落：在原版装备被移除的同一调用点（Actor.die 的 takeAwayItems 之后）触发。
+    /// 饰品死亡掉落：在 Actor.die 完成后触发（Postfix，保证无原版装备的生物也会掉落）。
     /// 掉落物按所在格记录；生物经过时按正常佩戴流程尝试拾取佩戴。
     /// </summary>
     internal static class AccessoryDropService
@@ -72,6 +72,9 @@ namespace WorldboxAccessories
                         data = new Dictionary<string, string>(acc.custom_data)
                     });
                 }
+
+                ModLog.Info("accessory dropped on death (asset=" + acc.asset.id + ", uid=" + acc.uid
+                    + ", actor=" + (actor.data != null ? actor.data.id.ToString() : "?") + ")");
             }
 
             if (changed)
@@ -163,6 +166,8 @@ namespace WorldboxAccessories
                 AccessoryDispatch.DispatchOnEquip(acc, actor);
                 AccessoryAPI.RaiseEquipped(acc);
                 AccessoryPersistence.Save(actor);
+                ModLog.Info("accessory pickup (asset=" + asset.id + ", uid=" + acc.uid
+                    + ", actor=" + (actor.data != null ? actor.data.id.ToString() : "?") + ")");
 
                 lock (_lock)
                 {

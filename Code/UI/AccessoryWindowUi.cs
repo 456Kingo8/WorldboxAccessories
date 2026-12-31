@@ -50,13 +50,17 @@ namespace WorldboxAccessories
 
         public void OnDrag(PointerEventData eventData)
         {
+            if (owner != null)
+            {
+                owner.UpdateDragGhost(eventData);
+            }
         }
 
         public void OnEndDrag(PointerEventData eventData)
         {
             if (owner != null)
             {
-                owner.CancelDrag();
+                owner.EndDrag(this, eventData);
             }
         }
 
@@ -78,6 +82,7 @@ namespace WorldboxAccessories
     {
         internal UnitWindow window;
         private AccessorySlotCell _dragging;
+        private GameObject _dragGhost;
         private bool _tabCallbacksHooked;
         private bool _tabSetupDone;
 
@@ -762,12 +767,112 @@ namespace WorldboxAccessories
         internal void BeginDrag(AccessorySlotCell cell)
         {
             _dragging = cell;
+            CreateDragGhost(cell);
+        }
+
+        internal void UpdateDragGhost(PointerEventData eventData)
+        {
+            if (_dragGhost == null || eventData == null)
+            {
+                return;
+            }
+
+            RectTransform parentRect = transform as RectTransform;
+            RectTransform ghostRect = _dragGhost.GetComponent<RectTransform>();
+            if (parentRect == null || ghostRect == null)
+            {
+                return;
+            }
+
+            Vector2 local;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, eventData.position, eventData.pressEventCamera, out local))
+            {
+                ghostRect.anchoredPosition = local;
+            }
+        }
+
+        internal void EndDrag(AccessorySlotCell source, PointerEventData eventData)
+        {
+            if (_dragging == null)
+            {
+                return;
+            }
+
+            AccessorySlotCell target = null;
+            if (eventData != null && eventData.pointerCurrentRaycast.gameObject != null)
+            {
+                target = eventData.pointerCurrentRaycast.gameObject.GetComponentInParent<AccessorySlotCell>();
+            }
+
+            if (target != null && !ReferenceEquals(target, source))
+            {
+                DropOn(target);
+            }
+            else
+            {
+                CancelDrag();
+            }
+        }
+
+        private void CreateDragGhost(AccessorySlotCell cell)
+        {
+            DestroyDragGhost();
+            if (cell == null)
+            {
+                return;
+            }
+
+            Sprite sprite = null;
+            Color color = new Color(1f, 1f, 1f, 0.85f);
+            AccessoryAsset asset = cell.accessory != null ? cell.accessory.asset : null;
+            if (asset != null && !string.IsNullOrEmpty(asset.path_icon))
+            {
+                sprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
+            }
+
+            if (sprite == null)
+            {
+                Image cellBg = cell.GetComponent<Image>();
+                if (cellBg != null)
+                {
+                    sprite = cellBg.sprite;
+                    color = cellBg.color;
+                    color.a = 0.85f;
+                }
+            }
+
+            GameObject ghost = AccessoryUiCore.CreateUIObject("AccessoryDragGhost", transform);
+            RectTransform rect = ghost.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(20f, 20f);
+            Image img = ghost.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
+            img.raycastTarget = false;
+            img.preserveAspect = true;
+            CanvasGroup cg = ghost.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            ghost.transform.SetAsLastSibling();
+            _dragGhost = ghost;
+        }
+
+        private void DestroyDragGhost()
+        {
+            if (_dragGhost != null)
+            {
+                UnityEngine.Object.Destroy(_dragGhost);
+                _dragGhost = null;
+            }
         }
 
         internal void DropOn(AccessorySlotCell target)
         {
             AccessorySlotCell source = _dragging;
             _dragging = null;
+            DestroyDragGhost();
             if (source == null || target == null || source.accessory == null)
             {
                 return;
@@ -805,6 +910,7 @@ namespace WorldboxAccessories
             }
 
             _dragging = null;
+            DestroyDragGhost();
             Refresh();
         }
 

@@ -6,6 +6,50 @@ namespace WorldboxAccessories
     /// <summary>UI 刷新入口：窗口饰品区块与已打开的编辑器。</summary>
     internal static class AccessoryUi
     {
+        /// <summary>佩戴/卸下后立即重算属性并刷新当前显示该生物的窗口属性行。</summary>
+        internal static void RefreshStats(Actor actor)
+        {
+            if (actor == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (actor.isAlive())
+                {
+                    actor.updateStats();
+                }
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("stats refresh failed: " + e);
+            }
+
+            try
+            {
+                List<UnitWindow> windows = AccessoryWindowUi.ActiveWindows;
+                for (int i = windows.Count - 1; i >= 0; i--)
+                {
+                    UnitWindow window = windows[i];
+                    if (window == null || window.gameObject == null || !window.gameObject.activeInHierarchy)
+                    {
+                        windows.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (window.actor == actor)
+                    {
+                        window.updateStats();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("stats window refresh failed: " + e);
+            }
+        }
+
         internal static void RefreshAll()
         {
             try
