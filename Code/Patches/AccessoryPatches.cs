@@ -373,6 +373,20 @@ namespace WorldboxAccessories
     }
 
 
+    /// <summary>城市窗口打开时在库存页签（content_inventory）中插入饰品仓库分组。</summary>
+    [HarmonyPatch(typeof(CityWindow), nameof(CityWindow.startShowingWindow))]
+    internal static class CityWindowStartShowingPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(CityWindow __instance)
+        {
+            if (__instance != null)
+            {
+                CityAccessoryWindowUi.AttachOrRefresh(__instance);
+            }
+        }
+    }
+
     /// <summary>生物窗口打开时在装备栏下方构建饰品栏位区块。</summary>
     [HarmonyPatch(typeof(UnitWindow), nameof(UnitWindow.OnEnable))]
     internal static class UnitWindowOnEnablePatch

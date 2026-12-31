@@ -218,6 +218,25 @@ namespace WorldboxAccessories
             return GetState(city).accessories.Count;
         }
 
+        /// <summary>返回城市仓库中饰品数据的副本（供城市 UI 展示）。</summary>
+        internal static List<StoredAccessory> GetAccessories(City city)
+        {
+            List<StoredAccessory> result = new List<StoredAccessory>();
+            if (city == null)
+            {
+                return result;
+            }
+
+            EnsureLoaded(city);
+            CityAccessoryState state = GetState(city);
+            if (!state.locked)
+            {
+                result.AddRange(state.accessories);
+            }
+
+            return result;
+        }
+
         /// <summary>尝试把饰品存入城市仓库对应种类的栏位中；栏位已满或定义缺失时返回 false。</summary>
         internal static bool TryStore(City city, StoredAccessory item)
         {
@@ -251,6 +270,7 @@ namespace WorldboxAccessories
             ModLog.Info("accessory stored in city warehouse (city=" + (city.data != null ? city.data.id.ToString() : "?")
                 + ", type=" + asset.type + ", asset=" + item.asset_id + ", uid=" + item.uid
                 + ", slots=" + (used + 1) + "/" + capacity + ")");
+            CityAccessoryWindowUi.RefreshForCity(city);
             return true;
         }
 
@@ -286,6 +306,7 @@ namespace WorldboxAccessories
                     ModLog.Info("city distributed accessory (city=" + (city.data != null ? city.data.id.ToString() : "?")
                         + ", asset=" + item.asset_id + ", uid=" + item.uid
                         + ", actor=" + (actor.data != null ? actor.data.id.ToString() : "?") + ")");
+                    CityAccessoryWindowUi.RefreshForCity(city);
                     return true;
                 }
             }
