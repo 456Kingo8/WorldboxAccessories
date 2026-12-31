@@ -208,8 +208,8 @@ namespace WorldboxAccessories
                 layout.childForceExpandWidth = false;
                 layout.childForceExpandHeight = false;
                 layout.childAlignment = TextAnchor.UpperCenter;
-                layout.padding = new RectOffset(0, 0, 4, 4);
-                layout.spacing = 4f;
+                layout.padding = new RectOffset(0, 0, 0, 0);
+                layout.spacing = 3f;
 
                 ContentSizeFitter fitter = page.AddComponent<ContentSizeFitter>();
                 fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
