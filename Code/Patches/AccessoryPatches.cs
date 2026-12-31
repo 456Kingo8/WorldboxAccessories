@@ -266,19 +266,67 @@ namespace WorldboxAccessories
     }
 
     /// <summary>
-    /// 死亡掉落：Actor.die 完成后触发饰品掉落。
-    /// 注：原版 takeAwayItems 仅在 hasEquipment() 为真时调用，注入在 takeAwayItems 之后会被该分支跳过，
-    /// 因此改为 Postfix，保证无原版装备的生物同样触发饰品掉落。
+    /// 死亡掉落：Actor.die 前捕获击杀者（原版 die 可能在内部清空 attackedBy），
+    /// die 完成后触发饰品掉落处理（击杀者优先佩戴 → 城市饰品仓库 → 丢弃）。
     /// </summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.die))]
     internal static class ActorDieDropPatch
     {
-        [HarmonyPostfix]
-        private static void Postfix(Actor __instance)
+        private static readonly Dictionary<Actor, BaseSimObject> _killers = new Dictionary<Actor, BaseSimObject>();
+
+        [HarmonyPrefix]
+        private static void Prefix(Actor __instance)
         {
             if (__instance != null)
             {
-                AccessoryDropService.DropOnDeath(__instance);
+                _killers[__instance] = __instance.attackedBy;
+            }
+        }
+
+        [HarmonyPostfix]
+        private static void Postfix(Actor __instance)
+        {
+            if (__instance == null)
+            {
+                return;
+            }
+
+            BaseSimObject killer;
+            if (!_killers.TryGetValue(__instance, out killer))
+            {
+                killer = null;
+            }
+
+            _killers.Remove(__instance);
+            AccessoryDropService.DropOnDeath(__instance, killer);
+        }
+    }
+
+    /// <summary>城市分配 Item（City.giveItem）后插入饰品分配：尝试把城市饰品仓库中可佩戴的饰品交给该生物。</summary>
+    [HarmonyPatch(typeof(City), nameof(City.giveItem))]
+    internal static class CityGiveItemPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Actor pActor, City pCity)
+        {
+            if (pActor == null)
+            {
+                return;
+            }
+
+            City city = pCity != null ? pCity : pActor.city;
+            if (city == null)
+            {
+                return;
+            }
+
+            try
+            {
+                CityAccessoryStorage.TryGiveOne(city, pActor);
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("city accessory distribution failed: " + e);
             }
         }
     }
@@ -310,21 +358,17 @@ namespace WorldboxAccessories
             }
 
             AccessoryDispatch.DispatchPeriodic(__instance);
-            if (AccessoryDropService.HasDrops)
-            {
-                AccessoryDropService.TryPickup(__instance);
-            }
         }
     }
 
-    /// <summary>世界清空时清理未拾取的饰品掉落物。</summary>
+    /// <summary>世界清空时清理城市饰品仓库的运行时缓存。</summary>
     [HarmonyPatch(typeof(MapBox), nameof(MapBox.clearWorld))]
     internal static class MapBoxClearWorldPatch
     {
         [HarmonyPostfix]
         private static void Postfix()
         {
-            AccessoryDropService.ClearAllDrops();
+            CityAccessoryStorage.OnWorldCleared();
         }
     }
 
