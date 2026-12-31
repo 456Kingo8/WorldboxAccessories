@@ -331,7 +331,31 @@ namespace WorldboxAccessories
                 tab.tab_elements = new List<Transform>();
             }
 
+            // 保留原版特质页签共享的元素（人物头像、状态与特质栏位等），仅替换特质编辑内容节点
+            List<Transform> preservedElements = new List<Transform>();
+            for (int i = 0; i < tab.tab_elements.Count; i++)
+            {
+                Transform t = tab.tab_elements[i];
+                if (t != null && t.name != "content_traits_editor" && t != page && !preservedElements.Contains(t))
+                {
+                    preservedElements.Add(t);
+                }
+            }
+
+            if (template != null && template != tab && template.tab_elements != null)
+            {
+                for (int i = 0; i < template.tab_elements.Count; i++)
+                {
+                    Transform t = template.tab_elements[i];
+                    if (t != null && t.name != "content_traits_editor" && t != page && !preservedElements.Contains(t))
+                    {
+                        preservedElements.Add(t);
+                    }
+                }
+            }
+
             tab.tab_elements.Clear();
+            tab.tab_elements.AddRange(preservedElements);
             if (tab.tab_action == null)
             {
                 tab.tab_action = new WindowMetaTabEvent();
@@ -380,7 +404,7 @@ namespace WorldboxAccessories
                 container._tabs.Add(tab);
             }
 
-            if (tab.tab_elements.Count == 0)
+            if (!tab.tab_elements.Contains(page))
             {
                 container.addTabContent(tab, page);
             }
