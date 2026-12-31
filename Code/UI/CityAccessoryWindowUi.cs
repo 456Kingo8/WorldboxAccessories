@@ -14,8 +14,8 @@ namespace WorldboxAccessories
         internal const string PAGE_NAME = "content_city_accessories";
         internal const string TAB_NAME = "CityAccessoryTab";
         internal const string TITLE_NAME = "tab_title_container_accessories";
-        internal const string RES_NAME = "content_city_accessory_resources";
-        internal const string FOOD_NAME = "content_city_accessory_food";
+        internal const string LEGACY_RES_NAME = "content_city_accessory_resources";
+        internal const string LEGACY_FOOD_NAME = "content_city_accessory_food";
 
         internal static void AttachOrRefresh(CityWindow window)
         {
@@ -78,7 +78,8 @@ namespace WorldboxAccessories
                 page.window = window;
                 page.city = city;
 
-                // 复用资源页签布局：顶部标题栏 + 城市资源/食物数据 + 饰品仓库槽位
+                // 复用城市窗口顶部常驻村庄信息（年龄/声望/人口/战士/领土/忠诚度/篝火动画）
+                // 并补充饰品仓库标题栏
                 EnsureTopElements(contentRoot, page);
 
                 EnsureTab(window, page);
@@ -123,6 +124,18 @@ namespace WorldboxAccessories
 
         private static void EnsureTopElements(Transform contentRoot, CityAccessoryWarehousePage page)
         {
+            // 清理上一版本误加的资源/食物克隆节点
+            DestroyIfExists(contentRoot, LEGACY_RES_NAME);
+            DestroyIfExists(contentRoot, LEGACY_FOOD_NAME);
+
+            // 原版城市窗口顶部常驻村庄信息（Viewport/Header）不在 Content 下，
+            // 需加入本页签的 tab_elements，切换页签时才会重新显示
+            Transform header = null;
+            if (contentRoot.parent != null)
+            {
+                header = contentRoot.parent.Find("Header");
+            }
+
             Transform titleTemplate = contentRoot.Find("tab_title_container_inventory");
             if (titleTemplate == null)
             {
@@ -142,33 +155,13 @@ namespace WorldboxAccessories
                 }
             }
 
-            Transform resTemplate = contentRoot.Find("content_resources");
-            Transform res = EnsureClone(contentRoot, resTemplate, RES_NAME);
-
-            Transform foodTemplate = contentRoot.Find("content_food");
-            Transform food = EnsureClone(contentRoot, foodTemplate, FOOD_NAME);
-
+            page.headerElement = header;
             page.titleElement = title;
-            page.resourceElement = res;
-            page.foodElement = food;
-            page.resourceViews.Clear();
-            CollectResourceViews(res, page.resourceViews);
-            CollectResourceViews(food, page.resourceViews);
 
-            // 保证本页签元素在 Content 中的排布顺序：标题 → 资源 → 食物 → 饰品仓库
+            // Content 内排布顺序：页面标题 → 饰品仓库槽位区
             if (title != null)
             {
                 title.SetAsLastSibling();
-            }
-
-            if (res != null)
-            {
-                res.SetAsLastSibling();
-            }
-
-            if (food != null)
-            {
-                food.SetAsLastSibling();
             }
 
             if (page != null)
@@ -177,20 +170,17 @@ namespace WorldboxAccessories
             }
         }
 
-        private static void CollectResourceViews(Transform root, List<UICityResources> views)
+        private static void DestroyIfExists(Transform parent, string name)
         {
-            if (root == null)
+            if (parent == null)
             {
                 return;
             }
 
-            UICityResources[] found = root.GetComponentsInChildren<UICityResources>(true);
-            for (int i = 0; i < found.Length; i++)
+            Transform existing = parent.Find(name);
+            if (existing != null)
             {
-                if (found[i] != null && !views.Contains(found[i]))
-                {
-                    views.Add(found[i]);
-                }
+                UnityEngine.Object.Destroy(existing.gameObject);
             }
         }
 
@@ -355,9 +345,8 @@ namespace WorldboxAccessories
 
             Transform[] elements =
             {
+                page.headerElement,
                 page.titleElement,
-                page.resourceElement,
-                page.foodElement,
                 page.transform
             };
             for (int i = 0; i < elements.Length; i++)
@@ -372,13 +361,13 @@ namespace WorldboxAccessories
 
             if (!container.isActiveTab(tab))
             {
-                for (int i = 0; i < tab.tab_elements.Count; i++)
+                // 只隐藏本页签独占元素；Header 由当前激活的原版页签管理，避免误隐藏
+                if (page.titleElement != null)
                 {
-                    if (tab.tab_elements[i] != null)
-                    {
-                        tab.tab_elements[i].gameObject.SetActive(false);
-                    }
+                    page.titleElement.gameObject.SetActive(false);
                 }
+
+                page.gameObject.SetActive(false);
             }
         }
     }
@@ -390,10 +379,8 @@ namespace WorldboxAccessories
 
         internal CityWindow window;
         internal City city;
+        internal Transform headerElement;
         internal Transform titleElement;
-        internal Transform resourceElement;
-        internal Transform foodElement;
-        internal readonly List<UICityResources> resourceViews = new List<UICityResources>();
 
         private readonly List<GameObject> _sections = new List<GameObject>();
         private float _totalHeight;
@@ -472,38 +459,10 @@ namespace WorldboxAccessories
                     layout.preferredHeight = height;
                     layout.minHeight = height;
                 }
-
-                RefreshResourceViews();
             }
             catch (Exception e)
             {
                 ModLog.Error("city accessory warehouse page refresh failed: " + e);
-            }
-        }
-
-        private void RefreshResourceViews()
-        {
-            for (int i = 0; i < resourceViews.Count; i++)
-            {
-                UICityResources view = resourceViews[i];
-                if (view == null || !view.gameObject.activeInHierarchy)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    if (city != null)
-                    {
-                        view.meta_object = city;
-                    }
-
-                    view.showResources();
-                }
-                catch (Exception e)
-                {
-                    ModLog.Error("city accessory resources view refresh failed: " + e);
-                }
             }
         }
 
