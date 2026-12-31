@@ -13,6 +13,9 @@ namespace WorldboxAccessories
     {
         internal const string PAGE_NAME = "content_city_accessories";
         internal const string TAB_NAME = "CityAccessoryTab";
+        internal const string TITLE_NAME = "tab_title_container_accessories";
+        internal const string RES_NAME = "content_city_accessory_resources";
+        internal const string FOOD_NAME = "content_city_accessory_food";
 
         internal static void AttachOrRefresh(CityWindow window)
         {
@@ -74,7 +77,11 @@ namespace WorldboxAccessories
 
                 page.window = window;
                 page.city = city;
-                EnsureTab(window, page.transform);
+
+                // 复用资源页签布局：顶部标题栏 + 城市资源/食物数据 + 饰品仓库槽位
+                EnsureTopElements(contentRoot, page);
+
+                EnsureTab(window, page);
                 page.Refresh();
             }
             catch (Exception e)
@@ -114,6 +121,98 @@ namespace WorldboxAccessories
             }
         }
 
+        private static void EnsureTopElements(Transform contentRoot, CityAccessoryWarehousePage page)
+        {
+            Transform titleTemplate = contentRoot.Find("tab_title_container_inventory");
+            if (titleTemplate == null)
+            {
+                titleTemplate = contentRoot.Find("tab_title_container_village");
+            }
+
+            Transform title = EnsureClone(contentRoot, titleTemplate, TITLE_NAME);
+            if (title != null)
+            {
+                LocalizedText[] texts = title.GetComponentsInChildren<LocalizedText>(true);
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    if (texts[i] != null && texts[i].key != "accessory.city.warehouse")
+                    {
+                        texts[i].setKeyAndUpdate("accessory.city.warehouse");
+                    }
+                }
+            }
+
+            Transform resTemplate = contentRoot.Find("content_resources");
+            Transform res = EnsureClone(contentRoot, resTemplate, RES_NAME);
+
+            Transform foodTemplate = contentRoot.Find("content_food");
+            Transform food = EnsureClone(contentRoot, foodTemplate, FOOD_NAME);
+
+            page.titleElement = title;
+            page.resourceElement = res;
+            page.foodElement = food;
+            page.resourceViews.Clear();
+            CollectResourceViews(res, page.resourceViews);
+            CollectResourceViews(food, page.resourceViews);
+
+            // 保证本页签元素在 Content 中的排布顺序：标题 → 资源 → 食物 → 饰品仓库
+            if (title != null)
+            {
+                title.SetAsLastSibling();
+            }
+
+            if (res != null)
+            {
+                res.SetAsLastSibling();
+            }
+
+            if (food != null)
+            {
+                food.SetAsLastSibling();
+            }
+
+            if (page != null)
+            {
+                page.transform.SetAsLastSibling();
+            }
+        }
+
+        private static void CollectResourceViews(Transform root, List<UICityResources> views)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            UICityResources[] found = root.GetComponentsInChildren<UICityResources>(true);
+            for (int i = 0; i < found.Length; i++)
+            {
+                if (found[i] != null && !views.Contains(found[i]))
+                {
+                    views.Add(found[i]);
+                }
+            }
+        }
+
+        private static Transform EnsureClone(Transform parent, Transform template, string name)
+        {
+            Transform existing = parent.Find(name);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            if (template == null)
+            {
+                return null;
+            }
+
+            GameObject clone = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
+            clone.name = name;
+            clone.SetActive(true);
+            return clone.transform;
+        }
+
         private static CityAccessoryWarehousePage CreatePage(Transform contentRoot, Transform inventoryTemplate)
         {
             // 不复用原版 content_inventory：其自带 GridLayoutGroup，且挂有原版库存逻辑；
@@ -141,7 +240,7 @@ namespace WorldboxAccessories
             return page;
         }
 
-        private static void EnsureTab(CityWindow window, Transform page)
+        private static void EnsureTab(CityWindow window, CityAccessoryWarehousePage page)
         {
             WindowMetaTabButtonsContainer container = window.scroll_window != null ? window.scroll_window.tabs : null;
             if (container == null)
@@ -254,30 +353,32 @@ namespace WorldboxAccessories
                 container._tabs.Add(tab);
             }
 
-            bool hasContent = false;
-            for (int i = 0; i < tab.tab_elements.Count; i++)
+            Transform[] elements =
             {
-                if (tab.tab_elements[i] == page)
+                page.titleElement,
+                page.resourceElement,
+                page.foodElement,
+                page.transform
+            };
+            for (int i = 0; i < elements.Length; i++)
+            {
+                if (elements[i] != null && !tab.tab_elements.Contains(elements[i]))
                 {
-                    hasContent = true;
-                    break;
+                    tab.tab_elements.Add(elements[i]);
                 }
-            }
-
-            if (!hasContent)
-            {
-                container.addTabContent(tab, page);
-            }
-            else if (!tab.tab_elements.Contains(page))
-            {
-                tab.tab_elements.Add(page);
             }
 
             container.refillTabsWithContent();
 
             if (!container.isActiveTab(tab))
             {
-                page.gameObject.SetActive(false);
+                for (int i = 0; i < tab.tab_elements.Count; i++)
+                {
+                    if (tab.tab_elements[i] != null)
+                    {
+                        tab.tab_elements[i].gameObject.SetActive(false);
+                    }
+                }
             }
         }
     }
@@ -289,6 +390,10 @@ namespace WorldboxAccessories
 
         internal CityWindow window;
         internal City city;
+        internal Transform titleElement;
+        internal Transform resourceElement;
+        internal Transform foodElement;
+        internal readonly List<UICityResources> resourceViews = new List<UICityResources>();
 
         private readonly List<GameObject> _sections = new List<GameObject>();
         private float _totalHeight;
@@ -367,10 +472,38 @@ namespace WorldboxAccessories
                     layout.preferredHeight = height;
                     layout.minHeight = height;
                 }
+
+                RefreshResourceViews();
             }
             catch (Exception e)
             {
                 ModLog.Error("city accessory warehouse page refresh failed: " + e);
+            }
+        }
+
+        private void RefreshResourceViews()
+        {
+            for (int i = 0; i < resourceViews.Count; i++)
+            {
+                UICityResources view = resourceViews[i];
+                if (view == null || !view.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (city != null)
+                    {
+                        view.meta_object = city;
+                    }
+
+                    view.showResources();
+                }
+                catch (Exception e)
+                {
+                    ModLog.Error("city accessory resources view refresh failed: " + e);
+                }
             }
         }
 
