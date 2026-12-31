@@ -237,6 +237,48 @@ namespace WorldboxAccessories
             return result;
         }
 
+        /// <summary>拖拽排序：交换两个仓库饰品在存储列表中的顺序并保存。</summary>
+        internal static bool SwapAccessoryOrder(City city, long uidA, long uidB)
+        {
+            if (city == null || uidA == uidB)
+            {
+                return false;
+            }
+
+            EnsureLoaded(city);
+            CityAccessoryState state = GetState(city);
+            if (state.locked)
+            {
+                return false;
+            }
+
+            int indexA = -1;
+            int indexB = -1;
+            for (int i = 0; i < state.accessories.Count; i++)
+            {
+                long uid = state.accessories[i].uid;
+                if (uid == uidA)
+                {
+                    indexA = i;
+                }
+                else if (uid == uidB)
+                {
+                    indexB = i;
+                }
+            }
+
+            if (indexA < 0 || indexB < 0)
+            {
+                return false;
+            }
+
+            StoredAccessory temp = state.accessories[indexA];
+            state.accessories[indexA] = state.accessories[indexB];
+            state.accessories[indexB] = temp;
+            Save(city);
+            return true;
+        }
+
         /// <summary>尝试把饰品存入城市仓库对应种类的栏位中；栏位已满或定义缺失时返回 false。</summary>
         internal static bool TryStore(City city, StoredAccessory item)
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace WorldboxAccessories
@@ -451,6 +452,11 @@ namespace WorldboxAccessories
                         }
                     }
 
+                    if (inType.Count == 0)
+                    {
+                        continue;
+                    }
+
                     float sectionHeight = BuildSection(typeAsset, inType, stored, y);
                     y -= sectionHeight + 6f;
                     _totalHeight += sectionHeight + 6f;
@@ -502,6 +508,8 @@ namespace WorldboxAccessories
 
         private void ClearSections()
         {
+            DestroySlotGhost();
+            _dragSource = null;
             for (int i = 0; i < _sections.Count; i++)
             {
                 if (_sections[i] != null)
@@ -517,14 +525,13 @@ namespace WorldboxAccessories
 
         private float BuildSection(AccessoryTypeAsset typeAsset, List<StoredAccessory> inType, List<StoredAccessory> allStored, float topY)
         {
-            const int columns = 6;
-            const float cellSize = 28f;
-            const float spacing = 4f;
-            const float titleHeight = 20f;
+            const int columns = 9;
+            const float cellSize = 20f;
+            const float spacing = 2f;
 
             int rows = inType.Count == 0 ? 0 : (inType.Count + columns - 1) / columns;
             float gridHeight = rows == 0 ? 0f : 4f + rows * cellSize + (rows - 1) * spacing + 4f;
-            float sectionHeight = titleHeight + gridHeight;
+            float sectionHeight = gridHeight;
 
             // 每个 AccessoryType 独占一个完整槽位区块
             GameObject section = AccessoryUiCore.CreateUIObject("AccessoryTypeSlot_" + typeAsset.id, transform);
@@ -543,97 +550,79 @@ namespace WorldboxAccessories
             sectionLayout.flexibleWidth = 0f;
             sectionLayout.ignoreLayout = true;
 
-            Image bg = section.AddComponent<Image>();
-            Sprite bgSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
-            if (bgSprite != null)
-            {
-                bg.sprite = bgSprite;
-                bg.type = Image.Type.Sliced;
-            }
-
-            bg.color = new Color(0.86f, 0.86f, 0.88f, 1f);
-            bg.raycastTarget = false;
-
-            // 种类标题
+            // 种类名作为低透明度背景文字铺满整个槽位，不额外占一行
+            Color titleColor = AccessoryUiCore.ParseColor(typeAsset.color, Color.white);
+            titleColor.a = 0.28f;
             LocalizedText title = AccessoryUiCore.CreateText(
                 section.transform,
                 "Title",
                 typeAsset.name,
-                10,
+                12,
                 TextAnchor.MiddleCenter,
-                AccessoryUiCore.ParseColor(typeAsset.color, Color.white));
+                titleColor);
             RectTransform titleRect = title.GetComponent<RectTransform>();
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = Vector2.zero;
-            titleRect.sizeDelta = new Vector2(0f, titleHeight);
-
-            Shadow shadow = title.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
-            shadow.effectDistance = new Vector2(1.4f, -1.2f);
-            shadow.useGraphicAlpha = true;
-
-            if (inType.Count > 0)
+            titleRect.anchorMin = Vector2.zero;
+            titleRect.anchorMax = Vector2.one;
+            titleRect.offsetMin = Vector2.zero;
+            titleRect.offsetMax = Vector2.zero;
+            Text titleText = title.GetComponent<Text>();
+            if (titleText != null)
             {
-                GameObject grid = AccessoryUiCore.CreateUIObject("Items", section.transform);
-                RectTransform gridRect = grid.GetComponent<RectTransform>();
-                gridRect.anchorMin = new Vector2(0.5f, 1f);
-                gridRect.anchorMax = new Vector2(0.5f, 1f);
-                gridRect.pivot = new Vector2(0.5f, 1f);
-                gridRect.anchoredPosition = new Vector2(0f, -titleHeight);
-                gridRect.sizeDelta = new Vector2(210f, gridHeight);
+                titleText.raycastTarget = false;
+            }
 
-                GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
-                gridLayout.cellSize = new Vector2(cellSize, cellSize);
-                gridLayout.spacing = new Vector2(spacing, spacing);
-                gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                gridLayout.constraintCount = columns;
-                gridLayout.childAlignment = TextAnchor.UpperLeft;
-                gridLayout.padding = new RectOffset(4, 4, 4, 4);
-                gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
-                gridLayout.startAxis = GridLayoutGroup.Axis.Horizontal;
+            GameObject grid = AccessoryUiCore.CreateUIObject("Items", section.transform);
+            RectTransform gridRect = grid.GetComponent<RectTransform>();
+            gridRect.anchorMin = new Vector2(0f, 1f);
+            gridRect.anchorMax = new Vector2(1f, 1f);
+            gridRect.pivot = new Vector2(0.5f, 1f);
+            gridRect.anchoredPosition = Vector2.zero;
+            gridRect.sizeDelta = new Vector2(0f, gridHeight);
 
-                for (int i = 0; i < inType.Count; i++)
+            GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
+            gridLayout.cellSize = new Vector2(cellSize, cellSize);
+            gridLayout.spacing = new Vector2(spacing, spacing);
+            gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gridLayout.constraintCount = columns;
+            gridLayout.childAlignment = TextAnchor.UpperLeft;
+            gridLayout.padding = new RectOffset(7, 7, 4, 4);
+            gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
+            gridLayout.startAxis = GridLayoutGroup.Axis.Horizontal;
+
+            for (int i = 0; i < inType.Count; i++)
+            {
+                StoredAccessory item = inType[i];
+                AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
+                if (asset == null)
                 {
-                    StoredAccessory item = inType[i];
-                    AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
-                    if (asset == null)
-                    {
-                        continue;
-                    }
-
-                    int sameCount = 0;
-                    for (int j = 0; j < allStored.Count; j++)
-                    {
-                        if (allStored[j].asset_id == item.asset_id)
-                        {
-                            sameCount++;
-                        }
-                    }
-
-                    CreateCell(grid.transform, item, asset, sameCount);
+                    continue;
                 }
+
+                int sameCount = 0;
+                for (int j = 0; j < allStored.Count; j++)
+                {
+                    if (allStored[j].asset_id == item.asset_id)
+                    {
+                        sameCount++;
+                    }
+                }
+
+                CreateCell(grid.transform, item, asset, sameCount, typeAsset.id);
             }
 
             _sections.Add(section);
             return sectionHeight;
         }
 
-        private static void CreateCell(Transform parent, StoredAccessory item, AccessoryAsset asset, int storedCount)
+        private void CreateCell(Transform parent, StoredAccessory item, AccessoryAsset asset, int storedCount, string typeId)
         {
             GameObject cell = AccessoryUiCore.CreateUIObject("AccessorySlot_" + item.uid, parent);
             RectTransform rect = cell.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(28f, 28f);
+            rect.sizeDelta = new Vector2(20f, 20f);
 
+            // 透明点击区域（无外边框，直接显示贴图）
             Image bg = cell.AddComponent<Image>();
-            Sprite buttonSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
-            if (buttonSprite != null)
-            {
-                bg.sprite = buttonSprite;
-            }
-
-            bg.color = new Color(0.5f, 0.53f, 0.6f, 1f);
+            bg.color = new Color(0f, 0f, 0f, 0f);
             bg.raycastTarget = true;
 
             if (!string.IsNullOrEmpty(asset.path_icon))
@@ -645,8 +634,8 @@ namespace WorldboxAccessories
                     RectTransform iconRect = iconGo.GetComponent<RectTransform>();
                     iconRect.anchorMin = Vector2.zero;
                     iconRect.anchorMax = Vector2.one;
-                    iconRect.offsetMin = new Vector2(2f, 2f);
-                    iconRect.offsetMax = new Vector2(-2f, -2f);
+                    iconRect.offsetMin = Vector2.zero;
+                    iconRect.offsetMax = Vector2.zero;
                     Image icon = iconGo.AddComponent<Image>();
                     icon.sprite = iconSprite;
                     icon.raycastTarget = false;
@@ -664,6 +653,139 @@ namespace WorldboxAccessories
             GameObject tipHost = cell;
             TipButton tip = cell.AddComponent<TipButton>();
             tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, durability, storedCount);
+
+            CityAccessorySlotDrag drag = cell.AddComponent<CityAccessorySlotDrag>();
+            drag.page = this;
+            drag.item = item;
+            drag.typeId = typeId;
+        }
+
+        // ---------- 仓库内拖拽排序 ----------
+
+        private CityAccessorySlotDrag _dragSource;
+        private GameObject _dragGhost;
+
+        internal void BeginSlotDrag(CityAccessorySlotDrag source, AccessoryAsset asset)
+        {
+            _dragSource = source;
+            DestroySlotGhost();
+            if (asset == null || string.IsNullOrEmpty(asset.path_icon))
+            {
+                return;
+            }
+
+            Sprite sprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
+            if (sprite == null)
+            {
+                return;
+            }
+
+            GameObject ghost = AccessoryUiCore.CreateUIObject("AccessoryDragGhost", transform);
+            RectTransform rect = ghost.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(20f, 20f);
+            Image img = ghost.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = new Color(1f, 1f, 1f, 0.85f);
+            img.raycastTarget = false;
+            img.preserveAspect = true;
+            CanvasGroup cg = ghost.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            ghost.transform.SetAsLastSibling();
+            _dragGhost = ghost;
+        }
+
+        internal void UpdateSlotDrag(PointerEventData eventData)
+        {
+            if (_dragGhost == null || eventData == null)
+            {
+                return;
+            }
+
+            RectTransform parentRect = transform as RectTransform;
+            RectTransform ghostRect = _dragGhost.GetComponent<RectTransform>();
+            if (parentRect == null || ghostRect == null)
+            {
+                return;
+            }
+
+            Vector2 local;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, eventData.position, eventData.pressEventCamera, out local))
+            {
+                ghostRect.anchoredPosition = local;
+            }
+        }
+
+        internal void EndSlotDrag(CityAccessorySlotDrag source, PointerEventData eventData)
+        {
+            if (_dragSource == null)
+            {
+                return;
+            }
+
+            CityAccessorySlotDrag target = null;
+            if (eventData != null && eventData.pointerCurrentRaycast.gameObject != null)
+            {
+                target = eventData.pointerCurrentRaycast.gameObject.GetComponentInParent<CityAccessorySlotDrag>();
+            }
+
+            _dragSource = null;
+            DestroySlotGhost();
+
+            if (target == null || ReferenceEquals(target, source) || target.typeId != source.typeId || city == null)
+            {
+                return;
+            }
+
+            if (CityAccessoryStorage.SwapAccessoryOrder(city, source.item.uid, target.item.uid))
+            {
+                Refresh();
+            }
+        }
+
+        private void DestroySlotGhost()
+        {
+            if (_dragGhost != null)
+            {
+                UnityEngine.Object.Destroy(_dragGhost);
+                _dragGhost = null;
+            }
+        }
+    }
+
+    /// <summary>城市饰品仓库槽位拖拽：拖动到同种类另一槽位交换存储顺序。</summary>
+    public class CityAccessorySlotDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        internal CityAccessoryWarehousePage page;
+        internal StoredAccessory item;
+        internal string typeId;
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (page != null && item != null)
+            {
+                AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
+                page.BeginSlotDrag(this, asset);
+            }
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (page != null)
+            {
+                page.UpdateSlotDrag(eventData);
+            }
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (page != null)
+            {
+                page.EndSlotDrag(this, eventData);
+            }
         }
     }
 }
