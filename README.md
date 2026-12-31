@@ -11,9 +11,9 @@
 - **事件回调**：攻击、受击、回血、死亡前（最低优先级，返回 `false` 可免疫死亡）、死亡、升级后、击杀后、耐久归零、周期效果、佩戴/卸下。
 - **属性加成**：`AccessoryAsset.base_stats`（原版 `BaseStats`），通过 Harmony transpiler 在 `Actor.updateStats` 中于全部 trait 之后叠加，原版逻辑保持不变。
 - **耐久度**：参考原版装备的耐久度，默认无限耐久；本模组不提供耐久损失方法，归零后触发 `action_durability_zero`（默认移除该饰品）。
-- **死亡掉落**：`can_drop` 控制是否掉落，沿用原版装备掉落流程与拾取规则（transpiler 注入）。
+- **死亡掉落**：`can_drop` 控制是否掉落；死亡后击杀者优先尝试佩戴，无法佩戴时存入死亡格所在城市饰品仓库，并由城市在分配物品时分配给市民。
 - **配方与金币消耗**：`recipe` 使用 `List<(string resource_id, int count)>` 绑定任意多个资源数量，`gold_cost` 为金币消耗（本期仅提供数据与查询，不实现打造）。
-- **UI**：生物窗口主信息页签“概况”上方显示已佩戴饰品区块（20×20 原版按钮样式、每行 9 格自动换行、悬浮 tooltip 含属性/耐久/最大佩戴数、左键跳转编辑器、右键卸下、鼠标拖拽排序、允许自定义背景并回退原版）；饰品编辑器以窗口独立页签（`AccessoryTab`）按分组凹槽展示全部已注册饰品，支持凹槽拖拽排序、左键佩戴/右键卸下与传奇稀有度边框；`ActorAccessoryEditor` 与 `ActorAccessoryEditorButton` 实时查询游戏内注册的饰品与分组。
+- **UI**：生物窗口主信息页签“概况”上方显示已佩戴饰品区块（20×20 原版按钮样式、每行 9 格自动换行、悬浮 tooltip 含属性/耐久/最大佩戴数、左键跳转编辑器、右键卸下、鼠标拖拽排序、允许自定义背景并回退原版）；饰品编辑器以窗口独立页签（`AccessoryTab`）按分组凹槽展示全部已注册饰品，支持凹槽拖拽排序、左键佩戴/右键卸下与传奇稀有度边框；城市窗口新增独立“饰品仓库”页签（`CityAccessoryTab`），按种类分槽位展示仓库饰品并支持原版凹槽拖拽排序；`ActorAccessoryEditor` 与 `ActorAccessoryEditorButton` 实时查询游戏内注册的饰品与分组。
 - **持久化**：随世界存档保存与恢复，缺失资产封存并在重新注册后自动恢复，异常隔离不坏档。
 
 ## 环境要求
@@ -188,7 +188,7 @@ WorldboxAccessories/
 ### 5. 属性、耐久、掉落与配方
 
 - [x] `base_stats`：`Actor.updateStats` 的 Harmony transpiler 注入，位于全部 trait 之后、原版后续逻辑之前；按 `uid` 升序叠加；并行 Job 仅读不可变快照
-- [x] `can_drop`：原版装备掉落调用点 transpiler 注入；仅死亡成立且非免疫时触发；掉落物携带 id/uid/耐久/`custom_data`；拾取按 `addAccessory` 佩戴；掉落移除不触发卸下回调
+- [x] `can_drop`：`Actor.die` Postfix 触发；仅死亡成立且非免疫时触发；击杀者优先按正常流程佩戴，无法佩戴时存入死亡格所在城市饰品仓库并在 `City.giveItem` 分配时分配；携带 id/uid/耐久/`custom_data`；移除不触发卸下回调
 - [x] 耐久：默认无限（`-1`）、实例 setter 夹紧 `[0, max]`；本模组不提供损失方法，使用/战斗/遗物不扣耐久
 - [x] `recipe` / `gold_cost`：只读数据、`List` + 二元组任意多资源、`gold_cost` 负值钳制；不实现打造方法与 UI
 
@@ -307,11 +307,11 @@ WorldboxAccessories/
 | （原版无） | `AccessoryAsset.action_durability_zero` | 新增：耐久归零后（默认移除该饰品） |
 | `ActorTrait.base_stats` | `AccessoryAsset.base_stats` | 原版 `BaseStats`；`updateStats` 中在 trait 之后注入 |
 | 原版装备耐久（`EquipmentAsset` / 物品 `durability`） | `AccessoryAsset.durability` + `Accessory.durability` | 默认无限耐久，不提供自动损失 |
-| 原版装备掉落 | `AccessoryAsset.can_drop` + 掉落 transpiler 注入 | 控制死亡时是否掉落，掉落流程参考原版装备 |
+| 原版装备掉落 | `AccessoryAsset.can_drop` + 击杀者优先佩戴 / 城市饰品仓库 | 控制死亡时是否掉落；击杀者优先佩戴，否则存入城市仓库并由城市分配（见 4.5.3 / 9.4） |
 | 原版装备配方与金币消耗 | `AccessoryAsset.recipe`（`List` + 二元组）+ `gold_cost` | 支持任意多个资源，不限于原版最多两个 |
 | 原版装备栏显示风格 | 生物窗口饰品栏位（含拖拽排序、自定义背景回退） | 见第 9 节 |
 | `ActorTraitsEditor` / `ActorTraitEditorButton` | `ActorAccessoryEditor` / `ActorAccessoryEditorButton` | 新增：饰品编辑器与其条目按钮（见第 9 节） |
-| 原版装备栏（`WindowCreatureInfo.equipmentParent`） | 生物窗口饰品栏位区块 | 新增：渲染在装备栏下方（见第 9 节） |
+| 原版“概况”区块（`ui_general:overview`） | 生物窗口饰品栏位区块 | 新增：渲染在“概况”上方，仅显示已佩戴饰品（见第 9 节） |
 
 分层结构：
 
@@ -338,14 +338,15 @@ WorldboxAccessories/
 - 事件回调：死亡前、死亡、受击、攻击、回血、周期效果、佩戴、卸下、升级后、击杀后、耐久归零；
 - 属性加成：`AccessoryAsset.base_stats`（`BaseStats`，`Actor.updateStats` 时在全部 trait 加成之后叠加，Harmony transpiler 注入，其余原版逻辑不变）；
 - 耐久：参考原版装备的耐久度（默认无限耐久，本模组不提供耐久损失方法），归零后触发 action（默认移除）；
-- 掉落：`can_drop` 控制死亡时是否掉落，掉落参考原版装备掉落流程（Harmony transpiler 注入）；
+- 掉落：`can_drop` 控制死亡时是否掉落；死亡后击杀者优先尝试佩戴，无法佩戴时存入死亡格所在城市饰品仓库并在城市分配物品时分配（见 4.5.3 / 9.4）；
 - 配方表与金币消耗：`List` + 二元组绑定任意多个资源与数量，另含金币消耗（本期仅数据与查询，不提供打造方法实现）；
 - 栏位内鼠标拖拽排序（同种类槽位间移动 / 交换）；
 - 允许其他模组提供自定义 UI 素材（如饰品背景），未提供时默认使用原版背景；
 - 存档恢复、缺失资产封存与自动恢复；
 - 面向其他模组的公开 C# API 与 API 版本号；
-- 生物窗口饰品栏位展示（位于原版装备栏下方，含渲染模式切换与分隔栏，见第 9 节）；
+- 生物窗口饰品栏位展示（位于主信息页签“概况”上方，见第 9 节）；
 - 饰品编辑器 `ActorAccessoryEditor` 与按钮 `ActorAccessoryEditorButton`（见第 9 节）；
+- 城市饰品仓库独立页签与仓库分配（见第 9.4 节）；
 - NeoModLoader 模组交付与框架接入（框架参考见本地 `IOFile/Output/NeoModLoader模组框架参考.md`）。
 
 #### 3.2 本期不包含
@@ -515,12 +516,13 @@ WorldboxAccessories/
 
 ###### 4.5.3 掉落（can_drop）
 
-- `can_drop` 默认 `true`；`false` 时佩戴者死亡后不掉落（饰品随佩戴者清理，不生成掉落物）。
-- 触发：佩戴者死亡成立（未被 `action_before_death` 免疫）后，在**原版装备掉落的同一调用点**，使用 Harmony **transpiler** 注入饰品掉落逻辑；原版装备掉落流程与其余逻辑保持原样。
-- 行为：对每件 `can_drop == true` 的已佩戴实例，从佩戴者槽位移除并在原版装备掉落的落点规则（佩戴者所在格及原版偏移规则）生成对应掉落物；被封存的缺失资产实例不掉落；`action_before_death` 免疫的死亡不触发掉落。
-- 掉落物携带：饰品定义 id、实例 uid、当前耐久、`custom_data`；外观沿用原版掉落物渲染（有图标用图标，缺失则原版占位）。
-- 回收：掉落物沿用原版装备掉落物的拾取流程；生物拾取时尝试以 `addAccessory` 佩戴到拾取者（遵循 `can_wear` 与槽位校验），失败则留在地面；成功则按正常佩戴流程触发回调。
-- 掉落导致的槽位移除属于死亡清理流程：**不触发** `action_on_unequip` 与 `OnAccessoryUnequipped`（避免死亡流程中的重复副作用）；`action_death` 仍按 6.4 正常触发。
+- `can_drop` 默认 `true`；`false` 时佩戴者死亡不进入掉落/仓库流转（饰品随佩戴者清理）。
+- 触发：`Actor.die` 的 Harmony Postfix 触发（不依赖原版装备分支）；被封存的缺失资产实例不参与；`action_before_death` 免疫的死亡不触发。
+- 行为：对每件 `can_drop == true` 的已佩戴实例，从佩戴者槽位移除并快照定义 id、实例 uid、当前耐久与 `custom_data`（不触发 `action_on_unequip` 与 `OnAccessoryUnequipped`）：
+  1. **击杀者优先**：从 `Actor.die` 前缀捕获 `attackedBy`，若为存活 `Actor`，按正常佩戴校验（存活、`can_wear`、槽位、最大佩戴数）尝试佩戴；成功则触发 `action_on_equip`、全局事件、属性刷新与持久化；
+  2. 击杀者无法佩戴或不存在：若死亡格所在城市存在，存入该城市饰品仓库（按 `AccessoryType` 分槽位栏位，单种类容量与城市 `status.maximum_items` 一致，随城市 `custom_data_string` JSON 持久化）；无城市或仓库已满时不再保留（对应原版无主装备最终清理）。
+- 城市分配：在 `City.giveItem` 分配原版物品的同一调用位置插入饰品分配，尝试从该城市饰品仓库分配一件可佩戴饰品给该生物（校验 `understandsHowToUseItems`、`can_wear`、槽位、最大佩戴数），成功后走正常佩戴流程并保存城市与生物数据。
+- 城市饰品仓库 UI 见 9.4；`action_death` 仍按死亡回调规则正常触发。
 
 ###### 4.5.4 配方与金币消耗（recipe / gold_cost）
 
@@ -887,91 +889,78 @@ int  AccessoryAPI.getSealedCount(Actor actor);
 
 ### 9 UI 需求
 
-#### 9.1 生物窗口饰品栏位（WindowCreatureInfo）
+### 9.1 生物窗口饰品栏位（UnitWindow）
 
 **位置与结构**
 
-- 位于原版生物窗口（`WindowCreatureInfo`）装备栏（equipment 区块，`equipmentParent` 所在区块）的**正下方**，作为独立区块插入，随窗口原有滚动内容排布；不修改原版装备区块的布局与行为。
-- 结构与样式参照原版装备栏：标题容器 + 格子区；标题使用本地化键（中英文由本模组 `Locales` 提供）。
-- 格子按饰品种类分区渲染：种类按 `order` 升序、同 `order` 按注册顺序；种类内部槽位按下标升序。槽位上限由默认槽位与槽位加成共同决定（同第 5 节）。
+- 挂载在原版生物窗口（WorldBox 0.51.2 为 `UnitWindow`）内容区（`Background/Scroll View/Viewport/Content`）中“概况”（本地化键 `ui_general:overview`）区块的**上方**，作为独立区块插入，随窗口原有滚动内容排布；不修改原版“概况”与装备区块的布局与行为。
+- 区块标题使用本地化键 `accessory.window.title`（字体 9、居中、带与原版一致的文字阴影）。
+- 仅在主信息页签处于激活状态且该生物佩戴了至少一件饰品时显示；未佩戴任何饰品时整个区块隐藏（不占窗口空间）；封存记录（缺失资产）不渲染。
+- 已佩戴饰品槽位跨种类统一排列：种类按 `order` 升序、同 `order` 按注册顺序；同种类内按槽位下标升序；因槽位收缩超限的已佩戴实例仍渲染。
 
 **槽位渲染**
 
-- 每个槽位渲染为一个原版装备风格格子（尺寸、边框、底色、字体均复用原版装备格资源与参数）；已佩戴槽位显示对应 `AccessoryAsset.path_icon` 图标，无图标或资源缺失时使用原版默认占位资源；空槽位显示原版空槽样式。
-- 背景：已佩戴槽位优先使用 `AccessoryAsset.path_background`，空槽位优先使用所属种类的 `AccessoryTypeAsset.path_slot_background`；未设置或加载失败时回退原版默认背景（见 9.3）。
-- 悬停槽位显示原版风格 tooltip：饰品名称、描述、种类名、稀有度；有限耐久时按原版装备 tooltip 行样式追加显示“当前耐久/最大耐久”；空槽位显示种类名与槽位信息。
-- 因槽位收缩而超限的已佩戴实例仍渲染，排在所属种类已渲染槽位的末尾。
-- 封存记录（缺失资产）不渲染。
+- 每个槽位为 20×20 格子，每行 9 个自动换行（相邻格间隔 3 像素）；已佩戴槽位使用原版 `ui/special/button` 底色并叠加金色（1, 0.72, 0.1）与金色 `Outline` 描边，图标按 `AccessoryAsset.path_icon` 内缩 2 像素显示；已佩戴槽位优先使用 `AccessoryAsset.path_background`，空槽位（见 9.2 编辑器栏位区）优先使用所属种类的 `AccessoryTypeAsset.path_slot_background`，未设置或加载失败时回退原版默认背景（见 9.3）。
+- 悬停槽位显示原版 trait 风格 tooltip（复用 `tooltips/tooltip_trait` 预制体格式）：饰品图标、名称（稀有度颜色）、稀有度文本与星级、种类名、描述、`base_stats` 加成、空行、耐久度（有限耐久显示“当前/最大”，无限耐久显示本地化“无限”）、最大佩戴数（“当前佩戴数/最大佩戴数”或“无限”）；空槽位 tooltip 显示所属种类名。
 
-**拖拽排序**
+**点击与拖拽排序**
 
-- 已佩戴饰品槽位支持鼠标拖拽：按住并拖动到同一种类的另一槽位后释放；
-- 释放到空槽位 → 移动到该槽位；释放到已占用槽位 → 两者交换；
-- 释放到不同种类的槽位、窗口外或其他非法目标 → 取消拖拽，饰品回到原位（无任何状态变化）；空槽位不可作为拖拽源；
-- 拖拽排序仅改变槽位下标（通过第 9.2 节 `moveAccessoryToSlot` / `swapAccessorySlots`），不触发佩戴/卸下回调与全局事件，不改变 `uid`、耐久与 `custom_data`；变更写入存档；
-- 拖拽过程与目标槽位高亮复用原版 UI 资源与交互风格，不新增素材；
-- 拖拽成功后区块按新槽位顺序重排（包括分隔栏）；失败时回弹并保持原状态。
-
-**分隔栏**
-
-- 任意两个相邻的饰品槽位格之间渲染一条分隔栏，使用原版 UI 分隔线/边框资源（不新增贴图）。
-- 分隔栏出现在同种类相邻槽位之间以及不同种类相邻槽位之间；首尾不添加；只渲染一个槽位格时不显示分隔栏。
-- 切换显示模式后，按当前实际渲染的格子重新排列分隔栏。
-
-**显示模式与切换按钮**
-
-- 两种模式：
-  1. `所有栏位`（默认）：渲染该生物所有可用种类的全部槽位（含空槽位）；
-  2. `仅已佩戴`：只渲染有饰品实例的槽位（含超限槽位）。
-- 区块标题旁提供切换按钮：使用原版按钮资源与样式，按钮显示当前模式（按原版按钮状态切换视觉），带本地化 tooltip；点击在两种模式间切换并立即重排区块。
-- 切换状态为本次运行期全局状态（对所有生物窗口生效），不写入存档；每次启动游戏恢复默认 `所有栏位`。
-- `仅已佩戴` 模式下没有任何已佩戴饰品时：隐藏全部格子与分隔栏，仅保留区块标题与切换按钮（保证仍可切回）。
-- 生物所有种类的槽位上限均为 0 且无超限实例时：整个饰品区块隐藏，不占窗口空间。
+- 左键点击已佩戴饰品槽位：切换到饰品编辑器页签（AccessoryTab）并平滑滚动到编辑器内对应饰品条目；若当前已在饰品编辑器页签则直接滚动（不触发刷新/重建）。
+- 右键点击已佩戴饰品槽位：卸下该槽位饰品。
+- 已佩戴饰品槽位支持鼠标拖拽：按住并拖动到同一种类的另一槽位后释放；释放到空槽位 → 移动到该槽位，释放到已占用槽位 → 两者交换；释放到不同种类槽位或其他非法目标 → 取消拖拽，饰品回到原位（无任何状态变化）；空槽位不可作为拖拽源。
+- 拖拽排序仅改变槽位下标（通过第 8.2 节 `moveAccessoryToSlot` / `swapAccessorySlots`），不触发佩戴/卸下回调与全局事件，不改变 `uid`、耐久与 `custom_data`；变更写入存档；拖拽成功后区块按新槽位顺序重排。
 
 **刷新与性能**
 
 - 窗口打开时按当前生物构建；窗口打开期间该生物发生佩戴、卸下、槽位加成/上限变化、种类或定义动态注册/移除时，即时刷新区块；
-- 切换查看目标生物时按新生物重建；窗口关闭时不保留对该窗口对象的引用；
-- 复用原版对象池/格子按钮复用机制，禁止每帧重建；
-- 通过内部事件（佩戴/卸下/槽位变化/注册表变化）驱动刷新，实现方式不暴露为公开 API。
+- 使用活动窗口缓存列表替代每次全局扫描窗口（`Resources.FindObjectsOfTypeAll`），页签与页内容建立后走轻量快速路径，避免重复克隆与重复绑定监听；
+- 切换查看目标生物时按新生物重建；窗口关闭后从缓存中清理，不保留该窗口对象的引用；
+- 不每帧重建；通过内部事件（佩戴/卸下/槽位变化/注册表变化）驱动刷新，实现方式不暴露为公开 API。
 
-#### 9.2 饰品编辑器 ActorAccessoryEditor 与 ActorAccessoryEditorButton
+### 9.2 饰品编辑器 ActorAccessoryEditor 与 ActorAccessoryEditorButton
 
 **打开入口**
 
-- 参照原版特质编辑器（`ActorTraitsEditor` 及其在 `WindowCreatureInfo` 的入口按钮 `_button_trait_editor` 模式），在生物窗口饰品区块标题旁提供同款样式的编辑入口按钮，点击打开 `ActorAccessoryEditor`，目标为当前查看的生物。
-- 也可由其他模组通过公开方法打开编辑器并指定目标生物（如 `ActorAccessoryEditor.Show(Actor actor)`）。
+- 参照原版特质编辑器页签，在生物窗口页签栏（`WindowMetaTabButtonsContainer`）克隆原版 trait 编辑器页签（`_button_trait_editor`）创建独立页签 `AccessoryTab`，标题为 `accessory.editor.title`，tooltip 为 `accessory.editor.title` / `accessory.editor.description`；页内容 `content_accessory_editor` 挂载在窗口 Content 下，随页签切换显示/隐藏。
+- 也可由其他模组通过公开方法打开编辑器并指定目标生物（如 `ActorAccessoryEditor.Show(Actor actor)` / `Toggle`）。
 
 **ActorAccessoryEditor**
 
-- 参照原版 `ActorTraitsEditor`：分组列表 + 组内条目按钮；使用原版窗口、滚动条、格子、按钮与本地化机制，不新增 UI 贴图。
-- **实时查询**：每次打开与刷新时直接读取 `AccessoryAssetGroupLibrary` 与 `AccessoryAssetLibrary` 的当前注册表内容，不硬编码、不持久化列表；编辑器打开期间注册表发生新增/移除/字段变化（含其他模组动态注册饰品、分组、种类）时，刷新对应分组与按钮。游戏内注册的饰品与 Group 必须全部可见。
-- 展示规则：按分组展示全部已注册饰品；分组按 `order` 升序、同 `order` 按注册顺序；组内饰品按 `order` 升序、同 `order` 按注册顺序；空分组不显示；默认分组按 `order` 参与排序；封存记录不作为可操作项显示。
-- 分组显示分组名与分组颜色（`name`、`color`，颜色应用于原版允许着色的部件）。
-- 条目按钮通过原版对象池复用。
+- 参照原版 `ActorTraitsEditor`：标题栏与说明克隆自原版 `content_traits_editor`（`tab_title_container_counting` 隐藏计数、`Description`），使用原版窗口、滚动条、格子、按钮与本地化机制，不新增 UI 贴图。
+- 页内容自上而下为：标题栏（214 宽）→ 说明（`accessory.editor.description`，210 宽）→ 饰品栏位区（渲染该生物所有种类全部槽位，含空槽位与超限槽位，20×20 每行 9 个，间距 3 像素）→ 分组列表。
+- **实时查询**：每次打开与刷新时直接读取 `AccessoryAssetGroupLibrary` 与 `AccessoryAssetLibrary` 的当前注册表内容，不硬编码、不持久化列表；编辑器打开期间注册表发生新增/移除/字段变化（含其他模组动态注册饰品、分组、种类）时重建编辑器内容。游戏内注册的饰品与 Group 必须全部可见。
+- 分组展示规则：按分组展示全部已注册饰品；分组按 `order` 升序、同 `order` 按注册顺序；组内饰品按 `order` 升序、同 `order` 按注册顺序；内部回退用默认分组（`accessory.default`）不展示；封存记录不作为可操作项显示。
+- 分组样式：居中分组标题使用 `name` 与 `color`（字体 10，带原版文字阴影），下方为凹槽 `Groove_<groupId>`（206 宽，原版 `ui/special/windowInnerSliced` 浅色背景，`GridLayoutGroupExtended` 9 列 20×20 间距 2 像素），组内条目按钮放在凹槽中并支持原版 `DraggableLayoutElement` 拖拽排序（拖拽后的展示顺序在编辑器生命周期内保留）。
 
 **ActorAccessoryEditorButton**
 
-- 参照原版 `ActorTraitEditorButton` / `TraitEditorButton`：编辑器内每个已注册饰品对应一个按钮；显示饰品图标（`path_icon`，缺失时用原版默认占位图标）与悬停原版风格 tooltip（名称、描述、种类、稀有度；不可佩戴时可提示原因）。
+- 编辑器内每个已注册饰品对应一个条目按钮（20×20）：显示饰品图标（`path_icon`，缺失时仅显示透明底按钮）；悬停 tooltip 与主信息页签槽位一致（名称、描述、种类、稀有度、属性加成、耐久度、最大佩戴数）。
 - 点击行为（作用于目标生物）：
-  - 当前该生物未佩戴此定义（0 件）→ 调用佩戴接口尝试佩戴 1 件（遵循第 5 节校验：存活、`can_wear`、槽位），成功则按钮进入“已佩戴”状态；
-  - 当前已佩戴 ≥ 1 件 → 卸下 1 件；
-  - 支持同定义重复佩戴：每次点击按当前数量加 1 或减 1（0 件加、≥1 件减），连续点击可叠加或清空；
-  - 佩戴失败（槽位已满、`CannotWear`、生物死亡等）不改变状态，给出可见反馈（原版提示音效与/或日志），不产生半状态。
-- 按钮视觉状态实时反映目标生物是否佩戴该定义（已佩戴使用原版选中/高亮样式）。
-- 目标生物死亡时佩戴操作按第 5 节被拒绝，卸下仍可用。
+  - 左键：调用佩戴接口尝试佩戴 1 件（遵循第 6 节校验：存活、`can_wear`、槽位、最大佩戴数限制），成功则进入“已佩戴”状态；支持同定义重复佩戴，连续左键可叠加；
+  - 右键：卸下 1 件该定义的饰品（优先卸下槽位最靠后的已佩戴实例）；
+  - 佩戴失败（槽位已满、`CannotWear`、生物死亡、达到最大佩戴数等）不改变状态，仅记录警告日志，不产生半状态。
+- 按钮视觉状态实时反映目标生物是否佩戴该定义：未佩戴图标为 0.7 灰度，已佩戴变亮为白色；传奇稀有度（`R3_Legendary`）已佩戴时在图标后显示原版 `IconOutline` 边框（透明度 0.45，颜色取自 `RarityExtensions.getAsset` 的 `color_container`）。
+- 目标生物死亡时佩戴操作按第 6 节被拒绝，卸下仍可用。
 - 编辑器打开期间，目标生物佩戴状态从其他入口变化时同步刷新按钮状态。
 
-#### 9.3 UI 资源规范
+### 9.3 UI 资源规范
 
-- 全部界面元素（窗口、按钮、格子、滚动条、分隔栏、tooltip、字体、音效）默认复用 Worldbox 原版资源：通过原版预制体/组件、`SpriteTextureLoader` 已有路径、`LocalizedText`、`Tooltip` 机制取得；本模组自身不内置任何 UI 图片资源。
+- 全部界面元素（窗口、按钮、格子、滚动条、tooltip、字体、音效）默认复用 Worldbox 原版资源：通过原版预制体/组件、`SpriteTextureLoader` 已有路径、`LocalizedText`、`Tooltip` 机制取得（如 `ui/special/button`、`ui/special/windowInnerSliced`、`tooltips/tooltip_trait`）；本模组自身不内置任何 UI 图片资源（`icon.png` 仅为模组图标）。
 - **其他模组的自定义 UI 素材**：允许饰品定义方通过资源路径字段提供自定义贴图（如饰品背景），由原版 `SpriteTextureLoader` 从其模组 `GameResources/` 加载：
-  - `AccessoryAsset.path_icon`：饰品图标（已有）；
+  - `AccessoryAsset.path_icon`：饰品图标；
   - `AccessoryAsset.path_background`：已佩戴槽位的背景；
   - `AccessoryTypeAsset.path_slot_background`：该种类（空）槽位的背景。
   以上字段均可选；为空、资源不存在或加载失败时**回退原版默认资源/背景**（图标回退原版占位图标），不得报错或出现破图/空白；未提供任何自定义素材时界面仅使用原版背景。
 - 自定义素材的加载结果按资源路径缓存，路径变更或重载时失效重建；资源来源模组卸载后回退原版资源。
-- 新增文案（区块标题、按钮 tooltip、模式名称、编辑器标题/说明等）由本模组 `Locales` 提供中英文，经 NML 本地化加载。
+- 新增文案（区块标题、tooltip、编辑器标题/说明、稀有度、耐久/最大佩戴数等）由本模组 `Locales/` 提供 `cz`（简体中文）、`ch`（繁体中文）、`en`（英文），经 NML 本地化加载；名称/描述字段支持游戏本地化键，未命中时原样显示。
+
+### 9.4 城市饰品仓库（CityAccessoryTab）
+
+- 独立页签：在城市窗口页签栏克隆原版 Inventory 页签按钮创建 `CityAccessoryTab`，初始位于 Family（家庭）页签按钮下方；`tab_elements` 包含原版 `header_top`（顶部村庄信息：年龄、声望、人口、战士、领土、忠诚度与篝火动画）、饰品仓库标题栏（本地化键 `accessory.city.warehouse`）与页内容 `content_city_accessories`；切换页签时遵循原版 `WindowMetaTab` 显隐逻辑。
+- 页内容按 `AccessoryType` 分完整槽位区块展示（无库存饰品的种类也渲染槽位区块）；凹槽背景使用原版 `ui/special/windowInnerSliced`，种类名以该种类颜色、10 号字、0.3 透明度居中铺满凹槽作为背景文字，不单独占用一行。
+- 槽位每行 9 个、20×20，不添加外边框直接显示 `path_icon` 贴图；使用原版 `GridLayoutGroupExtended` + `DraggableLayoutElement` 提供凹槽拖拽排序，顺序写回城市仓库存储并随城市存档持久化。
+- 悬停槽位显示本模组饰品 tooltip（名称、描述、种类、稀有度、属性加成、耐久度、最大佩戴数）。
+
 
 ### 10 示例用法（示意）
 
@@ -1008,7 +997,7 @@ AccessoryAPI.RegisterAccessory(new AccessoryAsset {
 
     // 耐久：默认 -1 无限；>0 为最大耐久。本模组不提供耐久损失方法
     durability = 100,
-    can_drop = true,                                  // 死亡时是否掉落（参考原版装备掉落）
+    can_drop = true,                                  // 死亡时是否流转（击杀者优先佩戴/城市饰品仓库）
 
     // 配方表：List + 二元组，支持任意多个资源；本期只提供数据与查询
     recipe = new List<(string resource_id, int count)> {
@@ -1113,7 +1102,6 @@ AccessoryAPI.OnAccessoryEquipped += a => { /* ... */ };
 | 其他系统（原版/更高优先级补丁）已阻止死亡 | 不调用 `action_before_death` |
 | `action_before_death` 返回 `false` 后再次受到致命伤 | 可再次触发 `action_before_death`（无内置冷却） |
 | 生物无任何可用槽位且无超限实例 | 生物窗口不显示饰品区块 |
-| 仅已佩戴模式且无饰品 | 隐藏格子与分隔栏，保留标题与切换按钮 |
 | 编辑器打开期间动态注册新种类/分组/饰品 | 编辑器与生物窗口实时刷新并显示新内容 |
 | 编辑器点击佩戴但槽位已满/不可佩戴 | 状态不变，原版可见反馈，无半状态 |
 | 生物窗口打开期间佩戴/卸下饰品 | 区块即时刷新，不重建整窗 |
@@ -1122,10 +1110,12 @@ AccessoryAPI.OnAccessoryEquipped += a => { /* ... */ };
 | `base_stats` 为 `null` | 不提供属性加成，不影响原版 |
 | 多件饰品与 trait 提供同名属性 | 先叠加全部 trait，再按 uid 升序叠加饰品，叠加规则与 trait 一致 |
 | 无饰品生物属性刷新（`updateStats`） | 注入为空操作，结果与原版完全一致 |
-| `can_drop = false` | 死亡不掉落，饰品随佩戴者清理 |
+| `can_drop = false` | 死亡不进入掉落/仓库流转，饰品随佩戴者清理 |
 | 死亡被 `action_before_death` 免疫 | 不触发掉落 |
 | 掉落导致的槽位移除 | 不触发 `action_on_unequip` / `OnAccessoryUnequipped` |
-| 掉落物拾取失败（`can_wear` 不允许或无槽位） | 留在原地，不报错 |
+| 击杀者可佩戴死亡饰品 | 击杀者优先佩戴（保留 uid/耐久/`custom_data`，按正常佩戴流程触发回调与事件） |
+| 击杀者不可佩戴（死亡/槽满/`can_wear` 拒绝/达最大佩戴数） | 若死亡格所在城市存在则存入城市饰品仓库；无城市或仓库已满时不保留，不报错 |
+| 城市分配物品时存在可佩戴仓库饰品 | 在 `City.giveItem` 分配物品位置同时分配 1 件饰品，成功后从仓库移除并正常佩戴 |
 | 无限耐久实例写入 `durability` | 写入无效并告警，值恒为 `-1` |
 | 有限耐久写入超范围值 | 夹紧到 `[0, max_durability]` |
 | 耐久由 `> 0` 变为 `0` | 触发一次 `action_durability_zero`；`null` 默认移除；回调抛异常回退默认移除；恢复到 `> 0` 后再归零可再次触发；`0 -> 0` 不重复 |
