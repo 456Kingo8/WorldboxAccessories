@@ -93,6 +93,23 @@ actor.moveAccessoryToSlot(acc, 1);
 | `Actor` 扩展方法 | `addAccessory` / `removeAccessory` / `hasAccessory` / `getAccessories` / 槽位查询等 |
 | `ActorAccessoryEditor` / `ActorAccessoryEditorButton` | 饰品编辑器与条目按钮 |
 
+### 动作回调返回值含义（`true` / `false`）
+
+| 回调 | 返回 `true` | 返回 `false` | 备注 |
+| --- | --- | --- | --- |
+| `action_attack_target` | 放行，本次攻击正常造成伤害与后续流程 | **拦截**：取消本次攻击（目标不扣血、不触发击退/击杀等），并短路后续饰品的该事件 | 可拦截；返回 false 时仍会手动触发现有原版 trait 的 `action_attack_target` |
+| `action_get_hit` | 放行，本次伤害正常结算 | **拦截**：取消本次伤害（伤害置 0、不扣血），短路后续饰品 | 可拦截；不跳过整个原版 `getHit`，原版荆棘/受击状态等 trait 仍会触发 |
+| `action_heal` | 放行，`ref pHealAmount` 修改后的回血量生效 | **拦截**：取消本次回血（血量不变），短路后续饰品 | 可拦截；多个饰品按 uid 顺序修改 `ref` 叠加 |
+| `action_before_death` | 放行，继续正常死亡流程（并继续后续饰品） | **拦截**：免疫此次死亡，生物存活且血量至少修正为 1，跳过 `action_death`，短路后续饰品 | 可拦截；仅真正将死时调用，最低优先级，无内置冷却 |
+| `action_death` | 放行 | 仅记录结果，**不改变死亡事实**（死亡已确定） | 后置通知，不短路；每次死亡每实例仅触发一次 |
+| `action_special_effect` | 本次视为已生效 | 本次视为未生效（仅记录，不影响后续周期调度） | 后置通知，不短路；受 `special_effect_interval` 与 `chance` 控制 |
+| `action_on_level_up` | 放行（`null` 等价于返回 true） | 仅记录结果，不撤销已发生的升级 | 后置通知，不短路；异常按放行处理 |
+| `action_on_kill` | 放行（`null` 等价于返回 true） | 仅记录结果，不撤销已发生的击杀 | 后置通知，不短路；仅击杀者为佩戴者时触发 |
+| `action_on_equip` / `action_on_unequip` / `action_durability_zero` | 无返回值（`void`） | 无返回值（`void`） | 回调异常仅记录日志；`action_durability_zero` 为 `null` 时默认移除该饰品 |
+| `can_wear` / `can_craft`（判定委托） | 允许佩戴 / 允许打造 | 拒绝佩戴（`CannotWear`）/ 不可打造 | `can_wear == null` 视为允许；`can_craft == null` 视为不可打造 |
+
+> 可拦截事件（攻击、受击、回血、死亡前）中，多个饰品按 **`uid` 升序**依次调用，任一返回 `false` 立即短路；后置通知类全部依次调用。异常按放行处理并记录日志。详细规则见第 6 节。
+
 ## 仓库结构
 
 ```
@@ -643,8 +660,8 @@ public delegate void AccessoryDurabilityZeroAction(Accessory pAccessory, Actor p
 
 | 回调 | `true` | `false` |
 | --- | --- | --- |
-| `action_attack_target` | 放行，攻击正常继续 | 拦截：取消本次攻击的后续原版流程 |
-| `action_get_hit` | 放行，伤害正常结算 | 拦截：取消本次受击（不扣血、不触发该次受击的后续流程） |
+| `action_attack_target` | 放行，攻击正常继续 | 拦截：取消本次攻击（不造成伤害，短路后续饰品） |
+| `action_get_hit` | 放行，伤害正常结算 | 拦截：取消本次伤害（伤害置 0、不扣血），保留原版受击回调/荆棘等流程 |
 | `action_heal` | 放行（可经 `ref pHealAmount` 改写后生效） | 拦截：取消本次回血（血量不变） |
 | `action_before_death` | 放行，继续正常死亡流程 | 拦截：**免疫此次死亡**（取消本次死亡结算，生物存活，生命值至少修正为 1；不触发 `action_death`，详见 6.5） |
 | `action_death` | 放行 | 仅作为结果记录，**不改变死亡事实**（死亡已确定，回调用于掉落、爆炸、复仇等） |
