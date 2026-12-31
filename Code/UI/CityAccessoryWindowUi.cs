@@ -6,11 +6,14 @@ using UnityEngine.UI;
 namespace WorldboxAccessories
 {
     /// <summary>
-    /// 城市窗口“库存”页签中的饰品仓库展示：在 content_inventory 下克隆原版装备分组
-    /// （content_rings）的布局结构，创建 content_accessories 分组并渲染仓库内饰品。
+    /// 城市窗口饰品仓库独立页签：与城市原版资源/装备仓库分离，
+    /// 在 CityWindow 页签栏注册独立页签（AccessoryTab），页内容按 AccessoryType 分槽位展示仓库饰品。
     /// </summary>
     internal static class CityAccessoryWindowUi
     {
+        internal const string PAGE_NAME = "content_city_accessories";
+        internal const string TAB_NAME = "CityAccessoryTab";
+
         internal static void AttachOrRefresh(CityWindow window)
         {
             if (window == null)
@@ -26,96 +29,50 @@ namespace WorldboxAccessories
                     return;
                 }
 
-                Transform content = window.transform.Find("Background/Scroll View/Viewport/Content/content_inventory");
-                if (content == null)
+                Transform contentRoot = window.transform.Find("Background/Scroll View/Viewport/Content");
+                if (contentRoot == null)
                 {
                     return;
                 }
 
-                Transform existing = content.Find("content_accessories");
-                CityAccessoryWarehouseSection section;
-                if (existing == null)
+                // 清理旧版插入在库存页签中的分组
+                Transform inventory = contentRoot.Find("content_inventory");
+                if (inventory != null)
                 {
-                    Transform template = FindTemplateSection(content);
-                    if (template == null)
+                    Transform legacy = inventory.Find("content_accessories");
+                    if (legacy != null)
+                    {
+                        UnityEngine.Object.Destroy(legacy.gameObject);
+                    }
+                }
+
+                Transform existingPage = contentRoot.Find(PAGE_NAME);
+                CityAccessoryWarehousePage page;
+                if (existingPage == null)
+                {
+                    page = CreatePage(contentRoot, inventory);
+                    if (page == null)
                     {
                         return;
                     }
-
-                    UiCityEquipment templateUi = template.GetComponent<UiCityEquipment>();
-                    EquipmentButton prefabButton = templateUi != null ? templateUi._prefab_equipment : null;
-
-                    GameObject clone = UnityEngine.Object.Instantiate(template.gameObject, content, false);
-                    clone.name = "content_accessories";
-
-                    // 移除克隆出的原版装备分组组件，避免其按原版装备列表重复生成按钮
-                    UiCityEquipment clonedUi = clone.GetComponent<UiCityEquipment>();
-                    if (clonedUi != null)
-                    {
-                        UnityEngine.Object.Destroy(clonedUi);
-                    }
-
-                    // 仅保留标题节点，其余占位/动态按钮清空，稍后由本模组填充
-                    for (int i = clone.transform.childCount - 1; i >= 0; i--)
-                    {
-                        Transform child = clone.transform.GetChild(i);
-                        if (child != null && child.name != "Title")
-                        {
-                            UnityEngine.Object.Destroy(child.gameObject);
-                        }
-                    }
-
-                    Transform title = clone.transform.Find("Title");
-                    if (title != null)
-                    {
-                        LocalizedText localized = title.GetComponent<LocalizedText>();
-                        if (localized == null)
-                        {
-                            localized = title.GetComponentInChildren<LocalizedText>(true);
-                        }
-
-                        if (localized != null)
-                        {
-                            localized.setKeyAndUpdate("accessory.city.warehouse");
-                        }
-                        else
-                        {
-                            Text text = title.GetComponentInChildren<Text>(true);
-                            if (text != null)
-                            {
-                                text.text = LocalizedTextManager.getText("accessory.city.warehouse", text, false);
-                            }
-                        }
-                    }
-
-                    clone.transform.SetSiblingIndex(template.GetSiblingIndex() + 1);
-                    clone.SetActive(true);
-
-                    section = clone.AddComponent<CityAccessoryWarehouseSection>();
-                    section.buttonTemplate = prefabButton;
-                    section.city = city;
-                    section.Refresh();
                 }
                 else
                 {
-                    section = existing.GetComponent<CityAccessoryWarehouseSection>();
-                    if (section == null)
+                    page = existingPage.GetComponent<CityAccessoryWarehousePage>();
+                    if (page == null)
                     {
-                        section = existing.gameObject.AddComponent<CityAccessoryWarehouseSection>();
-                        UiCityEquipment leftover = existing.GetComponent<UiCityEquipment>();
-                        if (leftover != null)
-                        {
-                            UnityEngine.Object.Destroy(leftover);
-                        }
+                        page = existingPage.gameObject.AddComponent<CityAccessoryWarehousePage>();
                     }
-
-                    section.city = city;
-                    section.Refresh();
                 }
+
+                page.window = window;
+                page.city = city;
+                EnsureTab(window, page.transform);
+                page.Refresh();
             }
             catch (Exception e)
             {
-                ModLog.Error("city accessory UI attach failed: " + e);
+                ModLog.Error("city accessory tab attach failed: " + e);
             }
         }
 
@@ -128,68 +85,271 @@ namespace WorldboxAccessories
 
             try
             {
-                List<CityAccessoryWarehouseSection> sections = CityAccessoryWarehouseSection.ActiveSections;
-                for (int i = sections.Count - 1; i >= 0; i--)
+                List<CityAccessoryWarehousePage> pages = CityAccessoryWarehousePage.ActivePages;
+                for (int i = pages.Count - 1; i >= 0; i--)
                 {
-                    CityAccessoryWarehouseSection section = sections[i];
-                    if (section == null)
+                    CityAccessoryWarehousePage page = pages[i];
+                    if (page == null)
                     {
-                        sections.RemoveAt(i);
+                        pages.RemoveAt(i);
                         continue;
                     }
 
-                    if (section.city == city)
+                    if (page.city == city)
                     {
-                        section.Refresh();
+                        page.Refresh();
                     }
                 }
             }
             catch (Exception e)
             {
-                ModLog.Error("city accessory UI refresh failed: " + e);
+                ModLog.Error("city accessory tab refresh failed: " + e);
             }
         }
 
-        private static Transform FindTemplateSection(Transform content)
+        private static CityAccessoryWarehousePage CreatePage(Transform contentRoot, Transform inventoryTemplate)
         {
-            string[] candidates = { "content_rings", "content_amulets", "content_weapons", "content_armor" };
-            for (int i = 0; i < candidates.Length; i++)
+            GameObject pageGo;
+            if (inventoryTemplate != null)
             {
-                Transform t = content.Find(candidates[i]);
-                if (t != null)
+                pageGo = UnityEngine.Object.Instantiate(inventoryTemplate.gameObject, contentRoot, false);
+                pageGo.name = PAGE_NAME;
+
+                // 清空原版内容
+                for (int i = pageGo.transform.childCount - 1; i >= 0; i--)
                 {
-                    return t;
+                    Transform child = pageGo.transform.GetChild(i);
+                    if (child != null)
+                    {
+                        UnityEngine.Object.Destroy(child.gameObject);
+                    }
+                }
+
+                // 移除非布局组件，避免原版库存/知识系统逻辑挂接
+                MonoBehaviour[] behaviours = pageGo.GetComponents<MonoBehaviour>();
+                for (int i = 0; i < behaviours.Length; i++)
+                {
+                    MonoBehaviour mb = behaviours[i];
+                    if (mb == null)
+                    {
+                        continue;
+                    }
+
+                    if (mb is LayoutGroup || mb is ContentSizeFitter || mb is LayoutElement)
+                    {
+                        continue;
+                    }
+
+                    UnityEngine.Object.Destroy(mb);
+                }
+            }
+            else
+            {
+                pageGo = AccessoryUiCore.CreateUIObject(PAGE_NAME, contentRoot);
+            }
+
+            RectTransform rect = pageGo.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(210f, 100f);
+
+            VerticalLayoutGroup layout = pageGo.GetComponent<VerticalLayoutGroup>();
+            if (layout == null)
+            {
+                layout = pageGo.AddComponent<VerticalLayoutGroup>();
+            }
+
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.padding = new RectOffset(0, 0, 4, 4);
+            layout.spacing = 6f;
+
+            ContentSizeFitter fitter = pageGo.GetComponent<ContentSizeFitter>();
+            if (fitter == null)
+            {
+                fitter = pageGo.AddComponent<ContentSizeFitter>();
+            }
+
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            LayoutElement pageLayout = pageGo.GetComponent<LayoutElement>();
+            if (pageLayout == null)
+            {
+                pageLayout = pageGo.AddComponent<LayoutElement>();
+            }
+
+            pageLayout.preferredWidth = 210f;
+            pageLayout.minWidth = 210f;
+            pageLayout.flexibleWidth = 0f;
+
+            pageGo.SetActive(true);
+            CityAccessoryWarehousePage page = pageGo.AddComponent<CityAccessoryWarehousePage>();
+            return page;
+        }
+
+        private static void EnsureTab(CityWindow window, Transform page)
+        {
+            WindowMetaTabButtonsContainer container = window.scroll_window != null ? window.scroll_window.tabs : null;
+            if (container == null)
+            {
+                return;
+            }
+
+            WindowMetaTab template = null;
+            if (container._tabs != null)
+            {
+                for (int i = 0; i < container._tabs.Count; i++)
+                {
+                    WindowMetaTab t = container._tabs[i];
+                    if (t != null && t.gameObject.name == "city_inventory")
+                    {
+                        template = t;
+                        break;
+                    }
+                }
+
+                if (template == null && container._tabs.Count > 0)
+                {
+                    template = container._tabs[0];
                 }
             }
 
-            for (int i = 0; i < content.childCount; i++)
+            if (template == null)
             {
-                Transform child = content.GetChild(i);
-                if (child != null && child.name.StartsWith("content_") && child.GetComponent<UiCityEquipment>() != null)
+                return;
+            }
+
+            Transform tabsParent = template.transform.parent;
+            if (tabsParent == null)
+            {
+                return;
+            }
+
+            Transform existing = tabsParent.Find(TAB_NAME);
+            if (existing == null)
+            {
+                GameObject tabGo = UnityEngine.Object.Instantiate(template.gameObject, tabsParent, false);
+                tabGo.name = TAB_NAME;
+                tabGo.SetActive(true);
+                existing = tabGo.transform;
+            }
+
+            if (existing == null)
+            {
+                return;
+            }
+
+            WindowMetaTab tab = existing.GetComponent<WindowMetaTab>();
+            if (tab == null)
+            {
+                return;
+            }
+
+            tab.container = container;
+            if (tab.tab_elements == null)
+            {
+                tab.tab_elements = new List<Transform>();
+            }
+
+            tab.tab_elements.Clear();
+            if (tab.tab_action == null)
+            {
+                tab.tab_action = new WindowMetaTabEvent();
+            }
+            else
+            {
+                tab.tab_action.RemoveAllListeners();
+            }
+
+            WindowMetaTabButtonsContainer captured = container;
+            tab.tab_action.AddListener(t =>
+            {
+                if (captured != null && t != null)
                 {
-                    return child;
+                    captured.showTab(t);
+                }
+            });
+
+            if (tab._canvas_group == null)
+            {
+                tab._canvas_group = existing.GetComponent<CanvasGroup>();
+                if (tab._canvas_group == null)
+                {
+                    tab._canvas_group = existing.gameObject.AddComponent<CanvasGroup>();
                 }
             }
 
-            return null;
+            LocalizedText[] texts = existing.GetComponentsInChildren<LocalizedText>(true);
+            for (int i = 0; i < texts.Length; i++)
+            {
+                if (texts[i] != null && texts[i].key != "accessory.city.warehouse")
+                {
+                    texts[i].setKeyAndUpdate("accessory.city.warehouse");
+                }
+            }
+
+            TipButton tip = existing.GetComponent<TipButton>();
+            if (tip != null)
+            {
+                tip.textOnClick = "accessory.city.warehouse";
+                tip.textOnClickDescription = "accessory.city.warehouse";
+            }
+
+            if (!container._tabs.Contains(tab))
+            {
+                container._tabs.Add(tab);
+            }
+
+            bool hasContent = false;
+            for (int i = 0; i < tab.tab_elements.Count; i++)
+            {
+                if (tab.tab_elements[i] == page)
+                {
+                    hasContent = true;
+                    break;
+                }
+            }
+
+            if (!hasContent)
+            {
+                container.addTabContent(tab, page);
+            }
+            else if (!tab.tab_elements.Contains(page))
+            {
+                tab.tab_elements.Add(page);
+            }
+
+            container.refillTabsWithContent();
+
+            if (!container.isActiveTab(tab))
+            {
+                page.gameObject.SetActive(false);
+            }
         }
     }
 
-    /// <summary>城市饰品仓库分组：在库存页签中按原版装备按钮样式显示仓库内存储的饰品。</summary>
-    public class CityAccessoryWarehouseSection : MonoBehaviour
+    /// <summary>城市饰品仓库页内容：按 AccessoryType 分槽位（每个种类一个独立槽位区块）展示仓库饰品。</summary>
+    public class CityAccessoryWarehousePage : MonoBehaviour
     {
-        internal static readonly List<CityAccessoryWarehouseSection> ActiveSections = new List<CityAccessoryWarehouseSection>();
+        internal static readonly List<CityAccessoryWarehousePage> ActivePages = new List<CityAccessoryWarehousePage>();
 
+        internal CityWindow window;
         internal City city;
-        internal EquipmentButton buttonTemplate;
 
-        private readonly List<GameObject> _buttons = new List<GameObject>();
+        private readonly List<GameObject> _sections = new List<GameObject>();
+        private float _totalHeight;
 
         private void Awake()
         {
-            if (!ActiveSections.Contains(this))
+            if (!ActivePages.Contains(this))
             {
-                ActiveSections.Add(this);
+                ActivePages.Add(this);
             }
         }
 
@@ -203,23 +363,190 @@ namespace WorldboxAccessories
 
         private void OnDestroy()
         {
-            ActiveSections.Remove(this);
+            ActivePages.Remove(this);
         }
 
         internal void Refresh()
         {
             try
             {
-                ClearButtons();
+                ClearSections();
                 if (city == null)
                 {
                     return;
                 }
 
                 List<StoredAccessory> stored = CityAccessoryStorage.GetAccessories(city);
-                for (int i = 0; i < stored.Count; i++)
+
+                List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
+                IReadOnlyList<AccessoryTypeAsset> allTypes = AccessoryTypeAssetLibrary.instance.getAll();
+                for (int i = 0; i < allTypes.Count; i++)
                 {
-                    StoredAccessory item = stored[i];
+                    types.Add(allTypes[i]);
+                }
+
+                SortTypes(types);
+
+                float y = 0f;
+                for (int t = 0; t < types.Count; t++)
+                {
+                    AccessoryTypeAsset typeAsset = types[t];
+                    List<StoredAccessory> inType = new List<StoredAccessory>();
+                    for (int i = 0; i < stored.Count; i++)
+                    {
+                        AccessoryAsset asset = AccessoryAssetLibrary.instance.get(stored[i].asset_id);
+                        if (asset != null && asset.type == typeAsset.id)
+                        {
+                            inType.Add(stored[i]);
+                        }
+                    }
+
+                    float sectionHeight = BuildSection(typeAsset, inType, stored, y);
+                    y -= sectionHeight + 6f;
+                    _totalHeight += sectionHeight + 6f;
+                }
+
+                RectTransform rect = transform as RectTransform;
+                float height = Mathf.Max(0f, _totalHeight - 6f) + 8f;
+                if (rect != null)
+                {
+                    rect.sizeDelta = new Vector2(210f, height);
+                }
+
+                LayoutElement layout = GetComponent<LayoutElement>();
+                if (layout != null)
+                {
+                    layout.preferredHeight = height;
+                    layout.minHeight = height;
+                }
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("city accessory warehouse page refresh failed: " + e);
+            }
+        }
+
+        private static void SortTypes(List<AccessoryTypeAsset> types)
+        {
+            List<int> indices = new List<int>();
+            for (int i = 0; i < types.Count; i++)
+            {
+                indices.Add(i);
+            }
+
+            indices.Sort((a, b) =>
+            {
+                int byOrder = types[a].order.CompareTo(types[b].order);
+                return byOrder != 0 ? byOrder : a.CompareTo(b);
+            });
+
+            List<AccessoryTypeAsset> sorted = new List<AccessoryTypeAsset>();
+            for (int i = 0; i < indices.Count; i++)
+            {
+                sorted.Add(types[indices[i]]);
+            }
+
+            types.Clear();
+            types.AddRange(sorted);
+        }
+
+        private void ClearSections()
+        {
+            for (int i = 0; i < _sections.Count; i++)
+            {
+                if (_sections[i] != null)
+                {
+                    _sections[i].SetActive(false);
+                    UnityEngine.Object.Destroy(_sections[i]);
+                }
+            }
+
+            _sections.Clear();
+            _totalHeight = 0f;
+        }
+
+        private float BuildSection(AccessoryTypeAsset typeAsset, List<StoredAccessory> inType, List<StoredAccessory> allStored, float topY)
+        {
+            const int columns = 6;
+            const float cellSize = 28f;
+            const float spacing = 4f;
+            const float titleHeight = 20f;
+
+            int rows = inType.Count == 0 ? 0 : (inType.Count + columns - 1) / columns;
+            float gridHeight = rows == 0 ? 0f : 4f + rows * cellSize + (rows - 1) * spacing + 4f;
+            float sectionHeight = titleHeight + gridHeight;
+
+            // 每个 AccessoryType 独占一个完整槽位区块
+            GameObject section = AccessoryUiCore.CreateUIObject("AccessoryTypeSlot_" + typeAsset.id, transform);
+            RectTransform sectionRect = section.GetComponent<RectTransform>();
+            sectionRect.anchorMin = new Vector2(0.5f, 1f);
+            sectionRect.anchorMax = new Vector2(0.5f, 1f);
+            sectionRect.pivot = new Vector2(0.5f, 1f);
+            sectionRect.anchoredPosition = new Vector2(0f, topY);
+            sectionRect.sizeDelta = new Vector2(210f, sectionHeight);
+
+            LayoutElement sectionLayout = section.AddComponent<LayoutElement>();
+            sectionLayout.preferredWidth = 210f;
+            sectionLayout.minWidth = 210f;
+            sectionLayout.preferredHeight = sectionHeight;
+            sectionLayout.minHeight = sectionHeight;
+            sectionLayout.flexibleWidth = 0f;
+            sectionLayout.ignoreLayout = true;
+
+            Image bg = section.AddComponent<Image>();
+            Sprite bgSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
+            if (bgSprite != null)
+            {
+                bg.sprite = bgSprite;
+                bg.type = Image.Type.Sliced;
+            }
+
+            bg.color = new Color(0.86f, 0.86f, 0.88f, 1f);
+            bg.raycastTarget = false;
+
+            // 种类标题
+            LocalizedText title = AccessoryUiCore.CreateText(
+                section.transform,
+                "Title",
+                typeAsset.name,
+                10,
+                TextAnchor.MiddleCenter,
+                AccessoryUiCore.ParseColor(typeAsset.color, Color.white));
+            RectTransform titleRect = title.GetComponent<RectTransform>();
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = Vector2.zero;
+            titleRect.sizeDelta = new Vector2(0f, titleHeight);
+
+            Shadow shadow = title.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            shadow.effectDistance = new Vector2(1.4f, -1.2f);
+            shadow.useGraphicAlpha = true;
+
+            if (inType.Count > 0)
+            {
+                GameObject grid = AccessoryUiCore.CreateUIObject("Items", section.transform);
+                RectTransform gridRect = grid.GetComponent<RectTransform>();
+                gridRect.anchorMin = new Vector2(0.5f, 1f);
+                gridRect.anchorMax = new Vector2(0.5f, 1f);
+                gridRect.pivot = new Vector2(0.5f, 1f);
+                gridRect.anchoredPosition = new Vector2(0f, -titleHeight);
+                gridRect.sizeDelta = new Vector2(210f, gridHeight);
+
+                GridLayoutGroup gridLayout = grid.AddComponent<GridLayoutGroup>();
+                gridLayout.cellSize = new Vector2(cellSize, cellSize);
+                gridLayout.spacing = new Vector2(spacing, spacing);
+                gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                gridLayout.constraintCount = columns;
+                gridLayout.childAlignment = TextAnchor.UpperLeft;
+                gridLayout.padding = new RectOffset(4, 4, 4, 4);
+                gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
+                gridLayout.startAxis = GridLayoutGroup.Axis.Horizontal;
+
+                for (int i = 0; i < inType.Count; i++)
+                {
+                    StoredAccessory item = inType[i];
                     AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
                     if (asset == null)
                     {
@@ -227,127 +554,66 @@ namespace WorldboxAccessories
                     }
 
                     int sameCount = 0;
-                    for (int j = 0; j < stored.Count; j++)
+                    for (int j = 0; j < allStored.Count; j++)
                     {
-                        if (stored[j].asset_id == item.asset_id)
+                        if (allStored[j].asset_id == item.asset_id)
                         {
                             sameCount++;
                         }
                     }
 
-                    CreateButton(item, asset, sameCount);
+                    CreateCell(grid.transform, item, asset, sameCount);
                 }
             }
-            catch (Exception e)
-            {
-                ModLog.Error("city accessory section refresh failed: " + e);
-            }
+
+            _sections.Add(section);
+            return sectionHeight;
         }
 
-        private void ClearButtons()
+        private static void CreateCell(Transform parent, StoredAccessory item, AccessoryAsset asset, int storedCount)
         {
-            for (int i = 0; i < _buttons.Count; i++)
+            GameObject cell = AccessoryUiCore.CreateUIObject("AccessorySlot_" + item.uid, parent);
+            RectTransform rect = cell.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(28f, 28f);
+
+            Image bg = cell.AddComponent<Image>();
+            Sprite buttonSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
+            if (buttonSprite != null)
             {
-                if (_buttons[i] != null)
+                bg.sprite = buttonSprite;
+            }
+
+            bg.color = new Color(0.5f, 0.53f, 0.6f, 1f);
+            bg.raycastTarget = true;
+
+            if (!string.IsNullOrEmpty(asset.path_icon))
+            {
+                Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
+                if (iconSprite != null)
                 {
-                    _buttons[i].SetActive(false);
-                    UnityEngine.Object.Destroy(_buttons[i]);
+                    GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", cell.transform);
+                    RectTransform iconRect = iconGo.GetComponent<RectTransform>();
+                    iconRect.anchorMin = Vector2.zero;
+                    iconRect.anchorMax = Vector2.one;
+                    iconRect.offsetMin = new Vector2(2f, 2f);
+                    iconRect.offsetMax = new Vector2(-2f, -2f);
+                    Image icon = iconGo.AddComponent<Image>();
+                    icon.sprite = iconSprite;
+                    icon.raycastTarget = false;
+                    icon.preserveAspect = true;
                 }
             }
 
-            _buttons.Clear();
-        }
-
-        private void CreateButton(StoredAccessory item, AccessoryAsset asset, int storedCount)
-        {
-            GameObject go;
-            Image iconImage = null;
-            Sprite fallbackSprite = null;
-
-            if (buttonTemplate != null)
-            {
-                go = UnityEngine.Object.Instantiate(buttonTemplate.gameObject, transform, false);
-                go.name = "AccessoryButton_" + item.uid;
-                go.SetActive(true);
-
-                EquipmentButton equipmentButton = go.GetComponent<EquipmentButton>();
-                if (equipmentButton != null)
-                {
-                    iconImage = equipmentButton.image;
-                    if (iconImage != null)
-                    {
-                        fallbackSprite = iconImage.sprite;
-                    }
-
-                    if (equipmentButton._favorited_icon != null)
-                    {
-                        equipmentButton._favorited_icon.gameObject.SetActive(false);
-                    }
-
-                    if (equipmentButton.locked_bg != null)
-                    {
-                        equipmentButton.locked_bg.gameObject.SetActive(false);
-                    }
-
-                    if (equipmentButton._outline != null)
-                    {
-                        equipmentButton._outline.gameObject.SetActive(false);
-                    }
-
-                    UnityEngine.Object.Destroy(equipmentButton);
-                }
-            }
-            else
-            {
-                go = AccessoryUiCore.CreateUIObject("AccessoryButton_" + item.uid, transform);
-                RectTransform rect = go.GetComponent<RectTransform>();
-                rect.sizeDelta = new Vector2(30f, 30f);
-                iconImage = go.AddComponent<Image>();
-            }
-
-            if (iconImage == null)
-            {
-                iconImage = go.GetComponentInChildren<Image>(true);
-            }
-
-            Sprite sprite = !string.IsNullOrEmpty(asset.path_icon) ? AccessoryUiCore.GetCustomSprite(asset.path_icon) : null;
-            if (sprite == null)
-            {
-                sprite = fallbackSprite != null ? fallbackSprite : AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
-            }
-
-            if (iconImage != null && sprite != null)
-            {
-                iconImage.sprite = sprite;
-                iconImage.color = Color.white;
-                iconImage.preserveAspect = true;
-                iconImage.raycastTarget = true;
-            }
-
-            // 清理原版物品按钮的提示与点击，绑定本模组饰品 tooltip
-            TipButton oldTip = go.GetComponent<TipButton>();
-            if (oldTip != null)
-            {
-                oldTip.enabled = false;
-                UnityEngine.Object.Destroy(oldTip);
-            }
-
-            Button button = go.GetComponent<Button>();
-            if (button == null)
-            {
-                button = go.AddComponent<Button>();
-                button.targetGraphic = iconImage;
-            }
-
-            button.onClick.RemoveAllListeners();
+            Button button = cell.AddComponent<Button>();
+            button.targetGraphic = bg;
+            button.transition = Selectable.Transition.None;
+            button.onClick.AddListener(() => { });
 
             int durability = asset.durability <= 0 ? -1 : item.durability;
             AccessoryAsset tipAsset = asset;
-            GameObject tipHost = go;
-            TipButton tip = go.AddComponent<TipButton>();
+            GameObject tipHost = cell;
+            TipButton tip = cell.AddComponent<TipButton>();
             tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, durability, storedCount);
-
-            _buttons.Add(go);
         }
     }
 }
