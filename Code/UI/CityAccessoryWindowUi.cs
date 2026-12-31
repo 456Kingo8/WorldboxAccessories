@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,22 +16,6 @@ namespace WorldboxAccessories
         internal const string TITLE_NAME = "tab_title_container_accessories";
         internal const string LEGACY_RES_NAME = "content_city_accessory_resources";
         internal const string LEGACY_FOOD_NAME = "content_city_accessory_food";
-
-        private sealed class CityHeaderHook
-        {
-            internal Transform header;
-
-            internal void OnTabShow(WindowMetaTab tab)
-            {
-                if (header != null)
-                {
-                    header.gameObject.SetActive(true);
-                }
-            }
-        }
-
-        private static readonly ConditionalWeakTable<WindowMetaTabButtonsContainer, CityHeaderHook> _headerHooks =
-            new ConditionalWeakTable<WindowMetaTabButtonsContainer, CityHeaderHook>();
 
         internal static void AttachOrRefresh(CityWindow window)
         {
@@ -100,7 +83,6 @@ namespace WorldboxAccessories
                 EnsureTopElements(contentRoot, page);
 
                 EnsureTab(window, page);
-                EnsureHeaderHook(window, page.headerElement);
                 page.Refresh();
             }
             catch (Exception e)
@@ -146,12 +128,21 @@ namespace WorldboxAccessories
             DestroyIfExists(contentRoot, LEGACY_RES_NAME);
             DestroyIfExists(contentRoot, LEGACY_FOOD_NAME);
 
-            // 原版城市窗口顶部常驻村庄信息（Viewport/Header）不在 Content 下，
-            // 需加入本页签的 tab_elements，切换页签时才会重新显示
+            // 原版页签（Info/Inventory）的 tab_elements 中包含 Viewport/Header/header_top，
+            // 顶部村庄信息（年龄/声望/人口/战士/领土/忠诚度与篝火动画）由此随页签显隐；
+            // 本页签同样把 header_top 加入 tab_elements，与其它原版页签行为一致
             Transform header = null;
             if (contentRoot.parent != null)
             {
-                header = contentRoot.parent.Find("Header");
+                header = contentRoot.parent.Find("Header/header_top");
+                if (header == null)
+                {
+                    Transform headerRoot = contentRoot.parent.Find("Header");
+                    if (headerRoot != null)
+                    {
+                        header = headerRoot;
+                    }
+                }
             }
 
             Transform titleTemplate = contentRoot.Find("tab_title_container_inventory");
@@ -185,34 +176,6 @@ namespace WorldboxAccessories
             if (page != null)
             {
                 page.transform.SetAsLastSibling();
-            }
-        }
-
-        private static void EnsureHeaderHook(CityWindow window, Transform header)
-        {
-            if (window == null || header == null)
-            {
-                return;
-            }
-
-            WindowMetaTabButtonsContainer container = window.scroll_window != null ? window.scroll_window.tabs : null;
-            if (container == null)
-            {
-                return;
-            }
-
-            CityHeaderHook hook;
-            if (!_headerHooks.TryGetValue(container, out hook))
-            {
-                hook = new CityHeaderHook();
-                _headerHooks.Add(container, hook);
-                container.addTabShowCallback(hook.OnTabShow);
-            }
-
-            hook.header = header;
-            if (!header.gameObject.activeSelf)
-            {
-                header.gameObject.SetActive(true);
             }
         }
 
@@ -391,6 +354,7 @@ namespace WorldboxAccessories
 
             Transform[] elements =
             {
+                page.headerElement,
                 page.titleElement,
                 page.transform
             };
@@ -406,7 +370,8 @@ namespace WorldboxAccessories
 
             if (!container.isActiveTab(tab))
             {
-                // 只隐藏本页签独占元素；Header 由页签显示回调保持常驻显示
+                // 与其它原版页签一致：仅本页签独占内容由页签切换控制显隐；
+                // header_top 已加入 tab_elements，切换页签时会按原版逻辑统一显隐
                 if (page.titleElement != null)
                 {
                     page.titleElement.gameObject.SetActive(false);
