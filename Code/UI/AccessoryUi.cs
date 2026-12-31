@@ -40,7 +40,8 @@ namespace WorldboxAccessories
 
                     if (window.actor == actor)
                     {
-                        window.updateStats();
+                        // 仅刷新属性行，避免触发 UnitWindow.updateStats() 导致原版装备栏等刷新闪烁
+                        window.updateStatsRows();
                     }
                 }
             }
