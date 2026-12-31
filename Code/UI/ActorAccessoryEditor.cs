@@ -401,6 +401,7 @@ namespace WorldboxAccessories
 
             SortByOrder(types, t => t.order);
 
+            AccessoryWindowUi owner = _window != null ? _window.GetComponentInChildren<AccessoryWindowUi>(true) : null;
             int perRow = Mathf.Max(1, (int)((INNER_WIDTH + CELL_GAP) / CELL_STEP));
             int index = 0;
             for (int t = 0; t < types.Count; t++)
@@ -419,7 +420,8 @@ namespace WorldboxAccessories
                     wornBySlot.TryGetValue(slot, out Accessory acc);
                     float x = (index % perRow) * CELL_STEP;
                     float y = -(index / perRow) * CELL_STEP;
-                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, slot, acc, x, y, actor, _window);
+                    GameObject cellGo = AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, slot, acc, x, y, actor, _window);
+                    AttachSlotCell(cellGo, owner, typeAsset.id, slot, acc);
                     index++;
                 }
 
@@ -438,7 +440,8 @@ namespace WorldboxAccessories
                 {
                     float x = (index % perRow) * CELL_STEP;
                     float y = -(index / perRow) * CELL_STEP;
-                    AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, overLimit[i].slot, overLimit[i], x, y, actor, _window);
+                    GameObject cellGo = AccessoryWindowUi.CreateSlotCell(_slotsRoot, typeAsset, typeAsset.id, overLimit[i].slot, overLimit[i], x, y, actor, _window);
+                    AttachSlotCell(cellGo, owner, typeAsset.id, overLimit[i].slot, overLimit[i]);
                     index++;
                 }
             }
@@ -532,6 +535,34 @@ namespace WorldboxAccessories
 
                 _open[i].RefreshStates();
             }
+        }
+
+        internal static void RefreshAllSlotsAndStates()
+        {
+            for (int i = _open.Count - 1; i >= 0; i--)
+            {
+                if (_open[i] == null)
+                {
+                    _open.RemoveAt(i);
+                    continue;
+                }
+
+                _open[i].RefreshSlotsAndStates();
+            }
+        }
+
+        private static void AttachSlotCell(GameObject cellGo, AccessoryWindowUi owner, string typeId, int slot, Accessory accessory)
+        {
+            if (cellGo == null || owner == null)
+            {
+                return;
+            }
+
+            AccessorySlotCell cell = cellGo.AddComponent<AccessorySlotCell>();
+            cell.owner = owner;
+            cell.typeId = typeId;
+            cell.slot = slot;
+            cell.accessory = accessory;
         }
 
         private void OnDestroy()

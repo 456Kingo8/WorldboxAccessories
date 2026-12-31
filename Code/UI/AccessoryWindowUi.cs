@@ -777,7 +777,7 @@ namespace WorldboxAccessories
                 return;
             }
 
-            RectTransform parentRect = transform as RectTransform;
+            RectTransform parentRect = _dragGhost.transform.parent as RectTransform;
             RectTransform ghostRect = _dragGhost.GetComponent<RectTransform>();
             if (parentRect == null || ghostRect == null)
             {
@@ -841,7 +841,9 @@ namespace WorldboxAccessories
                 }
             }
 
-            GameObject ghost = AccessoryUiCore.CreateUIObject("AccessoryDragGhost", transform);
+            GameObject ghost = AccessoryUiCore.CreateUIObject(
+                "AccessoryDragGhost",
+                window != null && window.transform is RectTransform ? window.transform : transform);
             RectTransform rect = ghost.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -900,6 +902,7 @@ namespace WorldboxAccessories
             }
 
             Refresh();
+            ActorAccessoryEditor.RefreshAllSlotsAndStates();
         }
 
         internal void CancelDrag()
