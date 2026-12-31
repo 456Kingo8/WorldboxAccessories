@@ -591,6 +591,32 @@ namespace WorldboxAccessories
             sectionLayout.flexibleWidth = 0f;
             sectionLayout.ignoreLayout = true;
 
+            // 凹槽背景：独立子节点（置于最底层），避免与布局组件同对象不渲染
+            GameObject grooveBgGo = AccessoryUiCore.CreateUIObject("GrooveBg", section.transform);
+            RectTransform grooveBgRect = grooveBgGo.GetComponent<RectTransform>();
+            grooveBgRect.anchorMin = Vector2.zero;
+            grooveBgRect.anchorMax = Vector2.one;
+            grooveBgRect.offsetMin = Vector2.zero;
+            grooveBgRect.offsetMax = Vector2.zero;
+            LayoutElement grooveBgLayout = grooveBgGo.AddComponent<LayoutElement>();
+            grooveBgLayout.ignoreLayout = true;
+            Image grooveBg = grooveBgGo.AddComponent<Image>();
+            Sprite grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_WINDOW_BG);
+            if (grooveSprite == null)
+            {
+                grooveSprite = AccessoryUiCore.GetVanillaSprite(AccessoryUiCore.SPRITE_BUTTON);
+            }
+
+            if (grooveSprite != null)
+            {
+                grooveBg.sprite = grooveSprite;
+                grooveBg.type = Image.Type.Sliced;
+            }
+
+            grooveBg.color = new Color(0.86f, 0.86f, 0.88f, 1f);
+            grooveBg.raycastTarget = false;
+            grooveBgGo.transform.SetAsFirstSibling();
+
             // 种类名作为低透明度背景文字铺满整个槽位，不额外占一行
             Color titleColor = AccessoryUiCore.ParseColor(typeAsset.color, Color.white);
             titleColor.a = 0.28f;
