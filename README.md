@@ -105,7 +105,7 @@ WorldboxAccessories/
 └─ .gitignore                  忽略 IOFile/、bin/、obj/、IDE 与日志
 ```
 
-> 需求文档与 NML 框架参考位于本地 `IOFile/Output/`，属于本地工作区，不纳入版本库。
+> 第一期需求文档已归档至本地 `IOFile/Archive/ver0.1.0/`，NML 框架参考与当前阶段文档位于 `IOFile/Output/`；`IOFile/` 属于本地工作区，不纳入版本库。
 
 ## 项目状态
 
@@ -202,7 +202,7 @@ WorldboxAccessories/
 - [x] 损坏 JSON 保留备份键 `<key>.broken`；高版本数据原样保留；写入完整重写
 - [x] 生物移除（`Actor.Dispose`）释放组件与状态；世界清空清理未拾取掉落物（组件弱引用随生物释放）
 
-### 7. 对外 API（对应需求文档第 8 节）
+### 7. 对外 API（对应需求文档第 9 节）
 
 - [x] `AccessoryAPI` 注册快捷方法（`RegisterType` / `RegisterGroup` / `RegisterAccessory` / `GetType` / `GetAccessory` / `GetGroup`）
 - [x] `Actor` 扩展方法：佩戴、卸下、查询、槽位、槽位调整
@@ -248,7 +248,7 @@ WorldboxAccessories/
 
 ### 9. 验证与验收
 
-- [x] 第一轮 + 第二轮实机自测完成：AC-05 / AC-06 / AC-09 / AC-25 / AC-26 / AC-30 复测全部通过；需临时测试项与二期验证项记录在 `IOFile/Output/第一期自测清单.md`
+- [x] 第一轮 + 第二轮实机自测完成：AC-05 / AC-06 / AC-09 / AC-25 / AC-26 / AC-30 复测全部通过；需临时测试项与二期验证项记录在 `IOFile/Archive/ver0.1.0/Output/第一期自测清单.md` 与 `IOFile/Output/测试需求.md`
 - [x] `dotnet build WorldboxAccessories.csproj` 0 错误 0 警告
 - [x] NML 实机加载与热重载无异常、无重复注册/补丁/事件（AC-24 通过）
 - [x] 存档往返验证通过（AC-11）；缺失资产封存恢复、损坏数据与高版本场景需临时测试
