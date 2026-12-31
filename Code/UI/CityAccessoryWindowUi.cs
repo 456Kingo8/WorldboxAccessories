@@ -452,11 +452,6 @@ namespace WorldboxAccessories
                         }
                     }
 
-                    if (inType.Count == 0)
-                    {
-                        continue;
-                    }
-
                     float sectionHeight = BuildSection(typeAsset, inType, stored, y);
                     y -= sectionHeight + 6f;
                     _totalHeight += sectionHeight + 6f;
@@ -570,8 +565,9 @@ namespace WorldboxAccessories
             const float cellSize = 20f;
             const float spacing = 2f;
 
-            int rows = inType.Count == 0 ? 0 : (inType.Count + columns - 1) / columns;
-            float gridHeight = rows == 0 ? 0f : 4f + rows * cellSize + (rows - 1) * spacing + 4f;
+            // 不论城市是否存有该类型饰品，栏位都渲染（空栏位至少显示一行高度）
+            int rows = inType.Count == 0 ? 1 : (inType.Count + columns - 1) / columns;
+            float gridHeight = 4f + rows * cellSize + (rows - 1) * spacing + 4f;
             float sectionHeight = gridHeight;
 
             // 每个 AccessoryType 独占一个完整槽位区块
