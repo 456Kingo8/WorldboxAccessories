@@ -666,7 +666,7 @@ namespace WorldboxAccessories
                 section.transform,
                 "Title",
                 typeAsset.name,
-                12,
+                10,
                 TextAnchor.MiddleCenter,
                 titleColor);
             RectTransform titleRect = title.GetComponent<RectTransform>();
