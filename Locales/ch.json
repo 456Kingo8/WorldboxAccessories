@@ -1,7 +1,7 @@
 {
     "accessory.group.default": "通用",
     "accessory.editor.title": "飾品編輯器",
-    "accessory.editor.description": "左鍵佩戴 1 件，右鍵卸下 1 件",
+    "accessory.editor.description": "左鍵佩戴，右鍵卸下",
     "accessory.window.title": "飾品",
     "accessory.city.warehouse": "飾品倉庫",
     "accessory.rarity_common": "普通飾品",

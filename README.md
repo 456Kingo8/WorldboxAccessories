@@ -109,7 +109,7 @@ WorldboxAccessories/
 
 ## 项目状态
 
-第一期功能已实现并通过静态验证，待实机验证后发布 v0.1.0。
+第一期功能已实现并通过静态验证与实机自测（第二轮 Bug 修复复测全部通过），当前版本 v0.1.0。
 
 ### 1. 工程与 NML 接入
 
@@ -232,7 +232,15 @@ WorldboxAccessories/
 - [x] 传奇稀有度已佩戴时显示原版 `IconOutline` 边框（透明度 0.45）
 - [x] 佩戴/卸下与注册表变化实时同步按钮状态；目标生物死亡时佩戴被拒、卸下可用
 
-#### 8.3 资源与本地化
+#### 8.3 城市饰品仓库页签
+
+- [x] 城市窗口独立页签 `CityAccessoryTab`（克隆 Inventory 页签，初始位于家庭 Family 页签按钮下方）
+- [x] 页签 `tab_elements` 包含原版 `header_top`（顶部村庄信息：年龄/声望/人口/战士/领土/忠诚度与篝火动画）与饰品仓库标题栏
+- [x] 页内容按 `AccessoryType` 分完整槽位区块展示，凹槽背景使用原版 `ui/special/windowInnerSliced`，种类名以 10 号字 0.3 透明度作为背景文字
+- [x] 槽位每行 9 个、20×20 无边框直接显示贴图，支持 `GridLayoutGroupExtended` + `DraggableLayoutElement` 原版凹槽拖拽排序
+- [x] 仓库数据随城市 `custom_data_string` JSON 持久化；击杀者优先佩戴，无法佩戴时存入所在城市仓库，并在 `City.giveItem` 分配物品时分配饰品
+
+#### 8.4 资源与本地化
 
 - [x] 本模组不内置 UI 贴图，默认全部复用原版资源（`ui/special/button`、`windowInnerSliced`、`tooltips/tooltip_trait`）
 - [x] 自定义素材路径字段缺失/加载失败/来源模组卸载时回退原版
@@ -240,12 +248,12 @@ WorldboxAccessories/
 
 ### 9. 验证与验收
 
-- [ ] AC-01 ~ AC-31 逐条自测通过
+- [x] 第一轮 + 第二轮实机自测完成：AC-05 / AC-06 / AC-09 / AC-25 / AC-26 / AC-30 复测全部通过；需临时测试项与二期验证项记录在 `IOFile/Output/第一期自测清单.md`
 - [x] `dotnet build WorldboxAccessories.csproj` 0 错误 0 警告
-- [ ] NML 实机加载与热重载无异常、无重复注册/补丁/事件
-- [ ] 存档往返、缺失资产封存恢复、损坏数据与高版本场景验证
+- [x] NML 实机加载与热重载无异常、无重复注册/补丁/事件（AC-24 通过）
+- [x] 存档往返验证通过（AC-11）；缺失资产封存恢复、损坏数据与高版本场景需临时测试
 - [ ] 性能：无饰品生物零额外开销；1000 生物 × 5 饰品无明显卡顿与持续 GC
-- [ ] 与原版 trait 及其他 Harmony 模组共存验证
+- [x] 与原版 trait 共存验证通过（AC-06 原版荆棘反伤特质）；其他 Harmony 模组共存待二期验证
 - [x] README 与实际实现保持一致
 
 ## 下一步计划
