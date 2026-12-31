@@ -47,6 +47,13 @@ namespace WorldboxAccessories
                 }
 
                 Transform existingPage = contentRoot.Find(PAGE_NAME);
+                if (existingPage != null && existingPage.GetComponent<GridLayoutGroup>() != null)
+                {
+                    // 清理旧版本克隆残留（含原版 GridLayoutGroup）
+                    UnityEngine.Object.Destroy(existingPage.gameObject);
+                    existingPage = null;
+                }
+
                 CityAccessoryWarehousePage page;
                 if (existingPage == null)
                 {
@@ -109,44 +116,9 @@ namespace WorldboxAccessories
 
         private static CityAccessoryWarehousePage CreatePage(Transform contentRoot, Transform inventoryTemplate)
         {
-            GameObject pageGo;
-            if (inventoryTemplate != null)
-            {
-                pageGo = UnityEngine.Object.Instantiate(inventoryTemplate.gameObject, contentRoot, false);
-                pageGo.name = PAGE_NAME;
-
-                // 清空原版内容
-                for (int i = pageGo.transform.childCount - 1; i >= 0; i--)
-                {
-                    Transform child = pageGo.transform.GetChild(i);
-                    if (child != null)
-                    {
-                        UnityEngine.Object.Destroy(child.gameObject);
-                    }
-                }
-
-                // 移除非布局组件，避免原版库存/知识系统逻辑挂接
-                MonoBehaviour[] behaviours = pageGo.GetComponents<MonoBehaviour>();
-                for (int i = 0; i < behaviours.Length; i++)
-                {
-                    MonoBehaviour mb = behaviours[i];
-                    if (mb == null)
-                    {
-                        continue;
-                    }
-
-                    if (mb is LayoutGroup || mb is ContentSizeFitter || mb is LayoutElement)
-                    {
-                        continue;
-                    }
-
-                    UnityEngine.Object.Destroy(mb);
-                }
-            }
-            else
-            {
-                pageGo = AccessoryUiCore.CreateUIObject(PAGE_NAME, contentRoot);
-            }
+            // 不复用原版 content_inventory：其自带 GridLayoutGroup，且挂有原版库存逻辑；
+            // 这里直接创建干净的页内容节点，由本模组自行布局。
+            GameObject pageGo = AccessoryUiCore.CreateUIObject(PAGE_NAME, contentRoot);
 
             RectTransform rect = pageGo.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(0.5f, 1f);
@@ -155,35 +127,11 @@ namespace WorldboxAccessories
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = new Vector2(210f, 100f);
 
-            VerticalLayoutGroup layout = pageGo.GetComponent<VerticalLayoutGroup>();
-            if (layout == null)
-            {
-                layout = pageGo.AddComponent<VerticalLayoutGroup>();
-            }
-
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            layout.childAlignment = TextAnchor.UpperCenter;
-            layout.padding = new RectOffset(0, 0, 4, 4);
-            layout.spacing = 6f;
-
-            ContentSizeFitter fitter = pageGo.GetComponent<ContentSizeFitter>();
-            if (fitter == null)
-            {
-                fitter = pageGo.AddComponent<ContentSizeFitter>();
-            }
-
+            ContentSizeFitter fitter = pageGo.AddComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            LayoutElement pageLayout = pageGo.GetComponent<LayoutElement>();
-            if (pageLayout == null)
-            {
-                pageLayout = pageGo.AddComponent<LayoutElement>();
-            }
-
+            LayoutElement pageLayout = pageGo.AddComponent<LayoutElement>();
             pageLayout.preferredWidth = 210f;
             pageLayout.minWidth = 210f;
             pageLayout.flexibleWidth = 0f;
