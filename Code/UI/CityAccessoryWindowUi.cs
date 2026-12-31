@@ -661,7 +661,7 @@ namespace WorldboxAccessories
 
             // 种类名作为低透明度背景文字铺满整个槽位，不额外占一行
             Color titleColor = AccessoryUiCore.ParseColor(typeAsset.color, Color.white);
-            titleColor.a = 0.28f;
+            titleColor.a = 0.3f;
             LocalizedText title = AccessoryUiCore.CreateText(
                 section.transform,
                 "Title",
