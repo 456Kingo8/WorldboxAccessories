@@ -71,6 +71,11 @@ namespace WorldboxAccessories
                 pAsset.path_icon = "";
             }
 
+            if (pAsset.path_on_actor == null)
+            {
+                pAsset.path_on_actor = "";
+            }
+
             if (pAsset.path_background == null)
             {
                 pAsset.path_background = "";
@@ -87,8 +92,7 @@ namespace WorldboxAccessories
             }
 
             AccessoryAsset result = base.add(pAsset);
-            AccessoryRuntime.NotifyDefinitionsChanged();
-            AccessoryPersistence.OnDefinitionsChanged();
+            AccessoryPersistence.OnAssetChanged(pAsset);
             return result;
         }
 
@@ -232,8 +236,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
-            AccessoryRuntime.NotifyDefinitionsChanged();
-            AccessoryPersistence.OnDefinitionsChanged();
+            AccessoryPersistence.OnAssetChanged(asset);
             return true;
         }
     }

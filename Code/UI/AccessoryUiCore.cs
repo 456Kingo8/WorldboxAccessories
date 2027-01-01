@@ -79,6 +79,24 @@ namespace WorldboxAccessories
             return go;
         }
 
+        internal static Image AddBorder(Transform parent, AccessoryAsset asset)
+        {
+            Sprite sprite = GetCustomSprite(asset?.path_border);
+            if (sprite == null)
+            {
+                return null;
+            }
+
+            Image border = CreateUIObject("Border", parent).AddComponent<Image>();
+            RectTransform rect = border.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            border.sprite = sprite;
+            border.raycastTarget = false;
+            return border;
+        }
+
         internal static Image AddImage(GameObject go, string spritePath, Color color)
         {
             Image image = go.GetComponent<Image>();

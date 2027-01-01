@@ -59,7 +59,7 @@ namespace WorldboxAccessories
 
             _iconImage = iconImage;
 
-            // 第二层边框：原版 IconOutline 生成的图标轮廓（置于图标与 SelectedIcon 之间，18×18）
+            // 列表只使用原版品质描边标记佩戴状态。
             if (iconImage != null)
             {
                 GameObject outlineGo = AccessoryUiCore.CreateUIObject("Outline", transform);
@@ -135,12 +135,11 @@ namespace WorldboxAccessories
             }
 
             // 与原版 trait_editor 一致：未选中图标 0.7 灰，选中/已佩戴白色
+            Color tint = equipped ? Color.white : new Color(0.7f, 0.7f, 0.7f, 1f);
             if (_iconImage != null)
             {
-                _iconImage.color = equipped ? Color.white : new Color(0.7f, 0.7f, 0.7f, 1f);
+                _iconImage.color = tint;
             }
-
-            // 第二层边框：IconOutline 轮廓（稀有度颜色）
             if (_outline != null)
             {
                 if (equipped)
@@ -202,10 +201,11 @@ namespace WorldboxAccessories
             try
             {
                 // 左键：尝试佩戴一个该饰品（受槽位与最大重复佩戴数量限制）
-                Accessory added = editor.actor.addAccessory(asset.id);
-                if (added == null)
+                AccessoryEquipResult result = editor.actor.tryAddAccessory(asset.id, out _);
+                if (result != AccessoryEquipResult.Success)
                 {
-                    ModLog.Warning("editor equip failed (asset=" + asset.id + ", actor=" + editor.actor.data.id + ")");
+                    string key = "accessory.equip." + result;
+                    WorldTip.showNowTop(LocalizedTextManager.getText(key, null, false), false);
                 }
 
             }

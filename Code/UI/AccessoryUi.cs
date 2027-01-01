@@ -196,7 +196,9 @@ namespace WorldboxAccessories
             }
         }
 
-        internal static void RefreshAll()
+        internal static void RefreshAll() => RefreshForActor(null);
+
+        internal static void RefreshForActor(Actor actor)
         {
             try
             {
@@ -210,13 +212,11 @@ namespace WorldboxAccessories
                         continue;
                     }
 
-                    if (window.actor != null)
+                    if (window.actor != null && (actor == null || window.actor == actor))
                     {
                         AccessoryWindowUi.AttachOrRefresh(window);
                     }
                 }
-
-                ActorAccessoryEditor.RefreshAllEditors();
             }
             catch (Exception e)
             {
@@ -224,39 +224,9 @@ namespace WorldboxAccessories
             }
         }
 
-        internal static void RefreshEditorsRebuild()
-        {
-            try
-            {
-                List<UnitWindow> windows = AccessoryWindowUi.ActiveWindows;
-                for (int i = windows.Count - 1; i >= 0; i--)
-                {
-                    UnitWindow window = windows[i];
-                    if (window == null || window.gameObject == null || !window.gameObject.activeInHierarchy)
-                    {
-                        windows.RemoveAt(i);
-                        continue;
-                    }
+        // 活动页在 LateUpdate 统一读取最终列表，避免在点击回调内销毁按钮。
+        internal static int EditorVersion { get; private set; }
 
-                    if (window.actor != null)
-                    {
-                        AccessoryWindowUi.AttachOrRefresh(window);
-                    }
-                }
-
-                ActorAccessoryEditor[] editors = UnityEngine.Resources.FindObjectsOfTypeAll<ActorAccessoryEditor>();
-                for (int i = 0; i < editors.Length; i++)
-                {
-                    if (editors[i] != null)
-                    {
-                        editors[i].Rebuild();
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("UI rebuild failed: " + e);
-            }
-        }
+        internal static void RefreshEditorsRebuild() => EditorVersion++;
     }
 }

@@ -25,6 +25,8 @@ namespace WorldboxAccessories
             get { return AccessoryTypeAssetLibrary.instance.get(_id); }
         }
 
+        public string slot_stat_id => asset?.slot_stat_id;
+
         /// <summary>该种类默认提供的槽位数，实时反映注册表当前值。</summary>
         public int default_slots
         {

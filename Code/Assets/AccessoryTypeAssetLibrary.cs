@@ -66,8 +66,10 @@ namespace WorldboxAccessories
             }
 
             AccessoryTypeAsset result = base.add(pAsset);
+            _array = null;
+            bool reactivated = AccessorySlotStat.Register(result, AssetManager.base_stats_library);
             AccessoryRuntime.NotifyDefinitionsChanged();
-            AccessoryPersistence.OnDefinitionsChanged();
+            AccessoryPersistence.OnDefinitionsChanged(reactivated);
             return result;
         }
 
@@ -150,6 +152,9 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            _array = null;
+            asset.slotStat?.Disable();
+            asset.slotStat = null;
             AccessoryRuntime.NotifyDefinitionsChanged();
             AccessoryPersistence.OnDefinitionsChanged();
             return true;

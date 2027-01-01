@@ -102,7 +102,7 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>受击：前缀可取消本次伤害，但保留原版受击流程（trait/状态回调、受击反馈等）。</summary>
+    /// <summary>受击：前缀可修改或取消伤害，但保留原版受击流程（trait/状态回调、受击反馈等）。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.getHit))]
     internal static class ActorGetHitPatch
     {
@@ -114,10 +114,11 @@ namespace WorldboxAccessories
                 return true;
             }
 
-            if (!AccessoryDispatch.DispatchGetHit(__instance, pAttacker, __instance.current_tile))
+            float originalDamage = pDamage;
+            bool allowed = AccessoryDispatch.DispatchGetHit(__instance, pAttacker, ref pDamage, __instance.current_tile);
+            if (!allowed || (pDamage <= 0f && pDamage != originalDamage))
             {
-                // 清零伤害并跳过减伤与最低 1 点伤害修正（原版逻辑会把 <1 的伤害抬到 1），
-                // 但仍继续执行原版 getHit，使原版 trait（如荆棘反伤）与状态回调正常触发
+                // 仅取消或最终改为非正数时绕过原版最低 1 点修正，仍执行 getHit 的受击回调。
                 pDamage = 0f;
                 pCheckDamageReduction = false;
             }
@@ -235,6 +236,30 @@ namespace WorldboxAccessories
         }
     }
 
+
+    [HarmonyPatch(typeof(BaseStatAsset), nameof(BaseStatAsset.getLocaleID))]
+    internal static class SlotStatLocalePatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(BaseStatAsset __instance)
+        {
+            if (__instance is AccessorySlotStat stat)
+            {
+                stat.RefreshLocale();
+            }
+        }
+    }
+
+    // 部分种类可能早于原版属性库初始化注册。
+    [HarmonyPatch(typeof(BaseStatsLibrary), nameof(BaseStatsLibrary.init))]
+    internal static class BaseStatsLibraryInitPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(BaseStatsLibrary __instance)
+        {
+            AccessorySlotStat.RegisterAll(__instance);
+        }
+    }
 
     /// <summary>属性加成注入：Actor.updateStats 中全部 trait 叠加完成后叠加饰品 base_stats。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.updateStats))]
@@ -361,13 +386,25 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>世界清空时清理城市饰品仓库的运行时缓存。</summary>
+    // 在原版读取当帧绘制列表前按需注册，也适用于渲染系统启动后才加载的模组。
+    [HarmonyPatch(typeof(QuantumSpriteManager), nameof(QuantumSpriteManager.updateSystems))]
+    internal static class AccessoryActorRenderPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix()
+        {
+            AccessoryActorRenderer.EnsureRegistered();
+        }
+    }
+
+    /// <summary>世界清空时清理饰品引用记录和城市仓库缓存。</summary>
     [HarmonyPatch(typeof(MapBox), nameof(MapBox.clearWorld))]
     internal static class MapBoxClearWorldPatch
     {
         [HarmonyPostfix]
         private static void Postfix()
         {
+            AccessoryPersistence.OnWorldCleared();
             CityAccessoryStorage.OnWorldCleared();
         }
     }

@@ -66,15 +66,30 @@ namespace WorldboxAccessories
 
         internal int GetMaxSlots(string typeId)
         {
-            int baseSlots = 0;
-            AccessoryTypeAsset typeAsset = AccessoryTypeAssetLibrary.instance.get(typeId);
-            if (typeAsset != null)
+            return GetMaxSlots(actor, typeId, this);
+        }
+
+        internal static int GetMaxSlots(Actor actor, string typeId, AccessoryComponent comp)
+        {
+            AccessoryTypeAsset type = AccessoryTypeAssetLibrary.instance.get(typeId);
+            if (type == null)
             {
-                baseSlots = typeAsset.default_slots < 0 ? 0 : typeAsset.default_slots;
+                return 0;
             }
 
-            int total = baseSlots + GetBonusTotal(typeId);
-            return total < 0 ? 0 : total;
+            // 只读原版已合并属性，不从查询发起 updateStats，避免同类饰品加槽时重入。
+            double total = System.Math.Max(0, type.default_slots);
+            total += comp?.SumBonuses(typeId) ?? 0;
+            string statId = type.slot_stat_id;
+            if (statId != null && actor?.stats != null)
+            {
+                float bonus = actor.stats.get(statId);
+                if (!float.IsNaN(bonus) && !float.IsInfinity(bonus))
+                {
+                    total += System.Math.Truncate(bonus);
+                }
+            }
+            return total <= 0 ? 0 : total >= int.MaxValue ? int.MaxValue : (int)total;
         }
 
         internal int GetUsedSlots(string typeId)
@@ -128,6 +143,7 @@ namespace WorldboxAccessories
             }
 
             map[accessory.slot] = accessory;
+            AccessoryPersistence.NoteReference(accessory.asset.id);
             InvalidateCache();
             return true;
         }
@@ -206,8 +222,13 @@ namespace WorldboxAccessories
             return null;
         }
 
+        // 每帧复用按 uid 排序的佩戴快照；开关从定义实时读取，不缓存开关值。
+        private List<Accessory> _renderSnapshot;
+        internal IReadOnlyList<Accessory> RenderSnapshot => _renderSnapshot ??= AllAccessories();
+
         internal void InvalidateCache()
         {
+            _renderSnapshot = null;
             _cache.Clear();
             _cacheVersion = -1;
         }
@@ -226,18 +247,34 @@ namespace WorldboxAccessories
                 return cached;
             }
 
+            return _cache[ev] = BuildEventList(ev);
+        }
+
+        // 只在缓存失效时新建快照，不重排正在分发的列表，也不改变 AllAccessories 的顺序。
+        private List<Accessory> BuildEventList(AccessoryEvent ev)
+        {
             List<Accessory> list = new List<Accessory>();
-            List<Accessory> all = AllAccessories();
-            for (int i = 0; i < all.Count; i++)
+            foreach (SortedDictionary<int, Accessory> map in _slots.Values)
             {
-                Accessory acc = all[i];
-                if (acc.asset != null && AccessoryDispatch.HasCallback(acc.asset, ev))
+                foreach (Accessory acc in map.Values)
                 {
-                    list.Add(acc);
+                    if (acc.asset != null && AccessoryDispatch.GetCallback(acc.asset, ev).callback != null)
+                    {
+                        list.Add(acc);
+                    }
                 }
             }
 
-            _cache[ev] = list;
+            if (list.Count > 1)
+            {
+                list.Sort((a, b) =>
+                {
+                    int first = AccessoryDispatch.GetCallback(a.asset, ev).priority;
+                    int second = AccessoryDispatch.GetCallback(b.asset, ev).priority;
+                    int order = second.CompareTo(first);
+                    return order != 0 ? order : a.uid.CompareTo(b.uid);
+                });
+            }
             return list;
         }
 
@@ -290,12 +327,18 @@ namespace WorldboxAccessories
 
         internal int GetBonusTotal(string typeId)
         {
+            long total = SumBonuses(typeId);
+            return (int)System.Math.Max(int.MinValue, System.Math.Min(int.MaxValue, total));
+        }
+
+        private long SumBonuses(string typeId)
+        {
             if (!_bonusSlots.TryGetValue(typeId, out Dictionary<string, int> map))
             {
                 return 0;
             }
 
-            int total = 0;
+            long total = 0;
             foreach (int value in map.Values)
             {
                 total += value;

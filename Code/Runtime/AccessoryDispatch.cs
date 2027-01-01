@@ -4,28 +4,23 @@ using System.Collections.Generic;
 namespace WorldboxAccessories
 {
     /// <summary>
-    /// 事件分发：按 uid 升序调用，异常隔离，可拦截事件短路。
+    /// 事件分发：按事件优先级降序、uid 升序调用，异常隔离，可拦截事件短路。
     /// </summary>
     internal static class AccessoryDispatch
     {
-        internal static bool HasCallback(AccessoryAsset asset, AccessoryEvent ev)
+        internal static (Delegate callback, int priority) GetCallback(AccessoryAsset asset, AccessoryEvent ev)
         {
-            if (asset == null)
-            {
-                return false;
-            }
-
             switch (ev)
             {
-                case AccessoryEvent.AttackTarget: return asset.action_attack_target != null;
-                case AccessoryEvent.BeforeDeath: return asset.action_before_death != null;
-                case AccessoryEvent.Death: return asset.action_death != null;
-                case AccessoryEvent.GetHit: return asset.action_get_hit != null;
-                case AccessoryEvent.Heal: return asset.action_heal != null;
-                case AccessoryEvent.SpecialEffect: return asset.action_special_effect != null;
-                case AccessoryEvent.LevelUp: return asset.action_on_level_up != null;
-                case AccessoryEvent.Kill: return asset.action_on_kill != null;
-                default: return false;
+                case AccessoryEvent.AttackTarget: return (asset.action_attack_target, asset.action_attack_target_priority);
+                case AccessoryEvent.BeforeDeath: return (asset.action_before_death, asset.action_before_death_priority);
+                case AccessoryEvent.Death: return (asset.action_death, asset.action_death_priority);
+                case AccessoryEvent.GetHit: return (asset.action_get_hit, asset.action_get_hit_priority);
+                case AccessoryEvent.Heal: return (asset.action_heal, asset.action_heal_priority);
+                case AccessoryEvent.SpecialEffect: return (asset.action_special_effect, asset.action_special_effect_priority);
+                case AccessoryEvent.LevelUp: return (asset.action_on_level_up, asset.action_on_level_up_priority);
+                case AccessoryEvent.Kill: return (asset.action_on_kill, asset.action_on_kill_priority);
+                default: return (null, -1);
             }
         }
 
@@ -97,7 +92,7 @@ namespace WorldboxAccessories
             return true;
         }
 
-        internal static bool DispatchGetHit(Actor defender, BaseSimObject attacker, WorldTile tile)
+        internal static bool DispatchGetHit(Actor defender, BaseSimObject attacker, ref float pDamage, WorldTile tile)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(defender);
             if (comp == null)
@@ -120,15 +115,22 @@ namespace WorldboxAccessories
                     continue;
                 }
 
+                float previous = pDamage;
                 bool allowed;
                 try
                 {
-                    allowed = action(defender, attacker, tile);
+                    allowed = action(defender, attacker, ref pDamage, tile);
                 }
                 catch (Exception e)
                 {
+                    pDamage = previous;
                     LogError("action_get_hit", acc, e);
-                    allowed = true;
+                    continue;
+                }
+
+                if (float.IsNaN(pDamage) || float.IsInfinity(pDamage))
+                {
+                    pDamage = previous;
                 }
 
                 if (!allowed)

@@ -30,7 +30,7 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>饰品槽位格子（主信息页签中支持拖拽排序）。</summary>
+    /// <summary>主信息页和编辑器共用的拖拽槽位。</summary>
     public class AccessorySlotCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         internal AccessoryWindowUi owner;
@@ -40,17 +40,18 @@ namespace WorldboxAccessories
 
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (owner == null || accessory == null)
+            if (owner == null || accessory == null || eventData == null)
             {
                 return;
             }
 
-            owner.BeginDrag(this);
+            eventData.eligibleForClick = false;
+            owner.BeginDrag(this, eventData.pointerId);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (owner != null)
+            if (owner != null && owner.IsDragSource(this, eventData))
             {
                 owner.UpdateDragGhost(eventData);
             }
@@ -58,17 +59,37 @@ namespace WorldboxAccessories
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            if (owner != null)
+            if (owner != null && owner.IsDragSource(this, eventData))
             {
-                owner.EndDrag(this, eventData);
+                GameObject hit = eventData.pointerCurrentRaycast.gameObject;
+                owner.FinishDrag(hit != null ? hit.GetComponentInParent<AccessorySlotCell>() : null);
             }
         }
 
         public void OnDrop(PointerEventData eventData)
         {
-            if (owner != null)
+            if (owner != null && eventData?.pointerDrag != null
+                && owner.IsDragSource(eventData.pointerDrag.GetComponent<AccessorySlotCell>(), eventData))
             {
-                owner.DropOn(this);
+                owner.FinishDrag(this);
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            // 编辑器打开时主信息区可能未激活，由可见的源格处理未收到 OnEndDrag 的情况。
+            if (!hasFocus && owner != null && owner.IsDragSource(this))
+            {
+                owner.FinishDrag(null);
+            }
+        }
+
+        private void OnDisable()
+        {
+            // 切页或关窗时可能收不到 OnEndDrag；禁用过程中不重建 UI。
+            if (owner != null && owner.IsDragSource(this))
+            {
+                owner.ClearDrag();
             }
         }
     }
@@ -82,6 +103,8 @@ namespace WorldboxAccessories
     {
         internal UnitWindow window;
         private AccessorySlotCell _dragging;
+        private int _dragPointerId;
+        private Actor _dragActor;
         private GameObject _dragGhost;
         private bool _tabCallbacksHooked;
         private bool _tabSetupDone;
@@ -439,6 +462,7 @@ namespace WorldboxAccessories
 
         private void OnContainerTabShow(WindowMetaTab tab)
         {
+            ClearDrag();
             Refresh();
             if (window != null)
             {
@@ -562,7 +586,7 @@ namespace WorldboxAccessories
 
         internal void Refresh()
         {
-            if (this == null || window == null)
+            if (this == null || window == null || ShouldDeferSlotRefresh())
             {
                 return;
             }
@@ -697,11 +721,7 @@ namespace WorldboxAccessories
                 ? new Color(1f, 0.72f, 0.1f, 1f)
                 : new Color(0.5f, 0.53f, 0.6f, 1f);
             Image bg = cellGo.AddComponent<Image>();
-            Sprite customBg = null;
-            if (asset != null)
-            {
-                customBg = AccessoryUiCore.GetCustomSprite(asset.path_background);
-            }
+            Sprite customBg = AccessoryUiCore.GetCustomSprite(asset?.path_background);
 
             if (customBg == null && typeAsset != null)
             {
@@ -726,30 +746,36 @@ namespace WorldboxAccessories
 
             bg.raycastTarget = true;
 
-            if (accessory != null)
+            bool empty = accessory == null;
+            Sprite iconSprite = AccessoryUiCore.GetCustomSprite(empty ? typeAsset?.path_icon : asset?.path_icon);
+            if (iconSprite != null)
+            {
+                GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", cellGo.transform);
+                RectTransform iconRect = iconGo.GetComponent<RectTransform>();
+                iconRect.anchorMin = Vector2.zero;
+                iconRect.anchorMax = Vector2.one;
+                iconRect.offsetMin = new Vector2(2f, 2f);
+                iconRect.offsetMax = new Vector2(-2f, -2f);
+                Image icon = iconGo.AddComponent<Image>();
+                icon.sprite = iconSprite;
+                icon.color = empty ? new Color(1f, 1f, 1f, 0.3f) : Color.white;
+                icon.raycastTarget = false;
+                icon.preserveAspect = true;
+            }
+
+            Image border = AccessoryUiCore.AddBorder(cellGo.transform, asset);
+            if (border != null && customBg == null)
+            {
+                // 默认按钮贴图自带暗金外框，仅保留透明点击区域。
+                bg.sprite = null;
+                bg.color = Color.clear;
+            }
+            else if (border == null && !empty)
             {
                 Outline outline = cellGo.AddComponent<Outline>();
                 outline.effectColor = new Color(1f, 0.95f, 0.35f, 1f);
                 outline.effectDistance = new Vector2(1.5f, -1.5f);
                 outline.useGraphicAlpha = true;
-            }
-
-            if (asset != null && !string.IsNullOrEmpty(asset.path_icon))
-            {
-                Sprite iconSprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
-                if (iconSprite != null)
-                {
-                    GameObject iconGo = AccessoryUiCore.CreateUIObject("Icon", cellGo.transform);
-                    RectTransform iconRect = iconGo.GetComponent<RectTransform>();
-                    iconRect.anchorMin = Vector2.zero;
-                    iconRect.anchorMax = Vector2.one;
-                    iconRect.offsetMin = new Vector2(2f, 2f);
-                    iconRect.offsetMax = new Vector2(-2f, -2f);
-                    Image icon = iconGo.AddComponent<Image>();
-                    icon.sprite = iconSprite;
-                    icon.raycastTarget = false;
-                    icon.preserveAspect = true;
-                }
             }
 
             // TipButton.Start 需要同一对象上有 Button（或 Slider）才会挂接 hover tooltip
@@ -772,7 +798,6 @@ namespace WorldboxAccessories
                 // 原版 trait 风格 tooltip（复用 tooltips/tooltip_trait 预制体格式）
                 AccessoryAsset tipAsset = asset;
                 GameObject tipHost = cellGo;
-                int tipDurability = accessory != null && !accessory.is_infinite_durability ? accessory.durability : -1;
                 int tipWorn = 0;
                 if (actor != null)
                 {
@@ -786,7 +811,10 @@ namespace WorldboxAccessories
                     }
                 }
 
-                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, tipDurability, tipWorn);
+                tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset,
+                    accessory.is_infinite_durability ? -1 : accessory.durability, tipWorn,
+                    pOverLimit: accessory.is_equipped && accessory.wearer != null &&
+                        accessory.slot >= accessory.wearer.getAccessoryMaxSlots(accessory.type_id));
             }
             else if (typeAsset != null)
             {
@@ -800,9 +828,42 @@ namespace WorldboxAccessories
 
         // ---------- 拖拽排序 ----------
 
-        internal void BeginDrag(AccessorySlotCell cell)
+        internal bool IsDragSource(AccessorySlotCell cell) => cell != null && ReferenceEquals(_dragging, cell);
+
+        internal bool IsDragSource(AccessorySlotCell cell, PointerEventData eventData) =>
+            eventData != null && eventData.pointerId == _dragPointerId && IsDragSource(cell);
+
+        // EventSystem 失焦时可能先按最后的射线结果触发 OnDrop，再通知源格失焦。
+        private static bool HasInputFocus =>
+            Application.isFocused && EventSystem.current != null && EventSystem.current.isFocused;
+
+        internal bool ShouldDeferSlotRefresh()
         {
+            if (ReferenceEquals(_dragging, null))
+            {
+                return false;
+            }
+
+            if (_dragging != null && window != null && ReferenceEquals(window.actor, _dragActor))
+            {
+                return true;
+            }
+
+            // 窗口换人或源格已被 Unity 销毁，旧拖拽不能阻塞新内容。
+            ClearDrag();
+            return false;
+        }
+
+        internal void BeginDrag(AccessorySlotCell cell, int pointerId)
+        {
+            if (window == null || window.actor == null || !HasInputFocus || ShouldDeferSlotRefresh())
+            {
+                return;
+            }
+
+            _dragActor = window.actor;
             _dragging = cell;
+            _dragPointerId = pointerId;
             CreateDragGhost(cell);
         }
 
@@ -827,37 +888,8 @@ namespace WorldboxAccessories
             }
         }
 
-        internal void EndDrag(AccessorySlotCell source, PointerEventData eventData)
-        {
-            if (_dragging == null)
-            {
-                return;
-            }
-
-            AccessorySlotCell target = null;
-            if (eventData != null && eventData.pointerCurrentRaycast.gameObject != null)
-            {
-                target = eventData.pointerCurrentRaycast.gameObject.GetComponentInParent<AccessorySlotCell>();
-            }
-
-            if (target != null && !ReferenceEquals(target, source))
-            {
-                DropOn(target);
-            }
-            else
-            {
-                CancelDrag();
-            }
-        }
-
         private void CreateDragGhost(AccessorySlotCell cell)
         {
-            DestroyDragGhost();
-            if (cell == null)
-            {
-                return;
-            }
-
             Sprite sprite = null;
             Color color = new Color(1f, 1f, 1f, 0.85f);
             AccessoryAsset asset = cell.accessory != null ? cell.accessory.asset : null;
@@ -897,60 +929,43 @@ namespace WorldboxAccessories
             _dragGhost = ghost;
         }
 
-        private void DestroyDragGhost()
+        internal void ClearDrag()
         {
+            _dragging = null;
+            _dragPointerId = default;
+            _dragActor = null;
             if (_dragGhost != null)
             {
                 UnityEngine.Object.Destroy(_dragGhost);
-                _dragGhost = null;
             }
+            _dragGhost = null;
         }
 
-        internal void DropOn(AccessorySlotCell target)
+        internal void FinishDrag(AccessorySlotCell target)
         {
             AccessorySlotCell source = _dragging;
-            _dragging = null;
-            DestroyDragGhost();
-            if (source == null || target == null || source.accessory == null)
+            Actor actor = _dragActor;
+            // 先解除保护，允许移动 API 立即刷新；随后到达的 OnEndDrag 不再处理同一手势。
+            ClearDrag();
+
+            // 拖拽期间其他模组可能已卸下或替换饰品，不能只凭旧槽号交换。
+            if (source != null && target != null && HasInputFocus && target.owner == this && window != null
+                && actor != null && ReferenceEquals(window.actor, actor)
+                && source.typeId == target.typeId && source.slot != target.slot
+                && ReferenceEquals(actor.getAccessoryAt(source.typeId, source.slot), source.accessory)
+                && ReferenceEquals(actor.getAccessoryAt(target.typeId, target.slot), target.accessory))
             {
-                return;
+                bool moved = target.accessory == null
+                    ? actor.moveAccessoryToSlot(source.accessory, target.slot)
+                    : actor.swapAccessorySlots(source.typeId, source.slot, target.slot);
+                if (moved)
+                {
+                    return;
+                }
             }
 
-            Actor actor = window != null ? window.actor : null;
-            if (actor == null)
-            {
-                return;
-            }
-
-            if (source.typeId != target.typeId)
-            {
-                Refresh();
-                return;
-            }
-
-            if (target.accessory == null)
-            {
-                actor.moveAccessoryToSlot(source.accessory, target.slot);
-            }
-            else if (!ReferenceEquals(source, target))
-            {
-                actor.swapAccessorySlots(source.typeId, source.slot, target.slot);
-            }
-
-            Refresh();
-            ActorAccessoryEditor.RefreshAllSlotsAndStates();
-        }
-
-        internal void CancelDrag()
-        {
-            if (_dragging == null)
-            {
-                return;
-            }
-
-            _dragging = null;
-            DestroyDragGhost();
-            Refresh();
+            // 取消或目标失效时没有 API 刷新，只补刷当前窗口的两处栏位。
+            AttachOrRefresh(window);
         }
 
         private struct SlotEntry

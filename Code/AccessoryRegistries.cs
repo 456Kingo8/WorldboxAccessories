@@ -12,6 +12,7 @@ namespace WorldboxAccessories
             AccessoryAssetLibrary accessories = AccessoryAssetLibrary.instance;
 
             RegisterWithGame(types);
+            AccessorySlotStat.RegisterAll(AssetManager.base_stats_library);
             RegisterWithGame(groups);
             RegisterWithGame(accessories);
         }

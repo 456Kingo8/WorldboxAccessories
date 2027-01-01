@@ -762,7 +762,7 @@ namespace WorldboxAccessories
             AccessoryAsset tipAsset = asset;
             GameObject tipHost = cell;
             TipButton tip = cell.AddComponent<TipButton>();
-            tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, durability, storedCount);
+            tip.hoverAction = () => AccessoryTooltips.ShowFor(tipHost, tipAsset, durability, pStoredCount: storedCount);
 
             // 原版凹槽拖拽：依赖 CanvasGroup + DraggableLayoutElement（与装备编辑器凹槽一致）
             CanvasGroup canvasGroup = cell.AddComponent<CanvasGroup>();

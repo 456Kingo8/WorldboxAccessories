@@ -11,7 +11,6 @@ namespace WorldboxAccessories
     /// </summary>
     public class ActorAccessoryEditor : MonoBehaviour
     {
-        private static readonly List<ActorAccessoryEditor> _open = new List<ActorAccessoryEditor>();
 
         internal Actor actor;
         private UnitWindow _window;
@@ -223,9 +222,7 @@ namespace WorldboxAccessories
                 }
 
                 editor.ApplyPageWidth();
-                editor.BuildPage(window, content);
-                _open.Add(editor);
-                isNew = true;
+                editor.BuildPage(window, content);                isNew = true;
             }
             else
             {
@@ -242,7 +239,6 @@ namespace WorldboxAccessories
 
                     editor.ApplyPageWidth();
                     editor.BuildPage(window, content);
-                    _open.Add(editor);
                     isNew = true;
                 }
                 else if (editor._contentRect == null)
@@ -376,20 +372,57 @@ namespace WorldboxAccessories
             _itemsRoot = items.transform;
         }
 
-        /// <summary>刷新饰品栏位（编辑器页签：渲染所有种类全部栏位，含空位）。</summary>
-        private void RefreshSlots()
+        private readonly Dictionary<string, int> _displayedLimits = new Dictionary<string, int>();
+        private int _itemsVersion;
+
+        // 外部特质/状态可能在窗口打开期间变化。只在可见编辑器比较上限，不在原版属性计算线程操作 UI。
+        private void LateUpdate()
         {
-            if (_slotsRoot == null)
+            if (actor == null || _slotsRoot == null || _window == null || _window.actor != actor)
             {
                 return;
             }
 
+            if (_itemsVersion != AccessoryUi.EditorVersion)
+            {
+                RebuildItems();
+            }
+
+            var types = AccessoryTypeAssetLibrary.instance.list;
+            var comp = AccessoryRuntime.GetComponentRaw(actor, false);
+            for (int i = 0; i < types.Count; i++)
+            {
+                string id = types[i].id;
+                if (!_displayedLimits.TryGetValue(id, out int old) || old != AccessoryComponent.GetMaxSlots(actor, id, comp))
+                {
+                    RefreshSlotsAndStates();
+                    break;
+                }
+            }
+        }
+
+        /// <summary>刷新饰品栏位（编辑器页签：渲染所有种类全部栏位，含空位）。</summary>
+        private bool RefreshSlots()
+        {
+            if (_slotsRoot == null)
+            {
+                return false;
+            }
+
+            // 全局刷新、页签重建和 LateUpdate 都必须在清空格子前检查拖拽。
+            AccessoryWindowUi owner = _window != null ? _window.GetComponentInChildren<AccessoryWindowUi>(true) : null;
+            if (owner != null && owner.ShouldDeferSlotRefresh())
+            {
+                return false;
+            }
+
             AccessoryUiCore.ClearChildren(_slotsRoot);
+            _displayedLimits.Clear();
 
             if (actor == null)
             {
                 _slotsRoot.gameObject.SetActive(false);
-                return;
+                return true;
             }
 
             List<AccessoryTypeAsset> types = new List<AccessoryTypeAsset>();
@@ -401,13 +434,13 @@ namespace WorldboxAccessories
 
             SortByOrder(types, t => t.order);
 
-            AccessoryWindowUi owner = _window != null ? _window.GetComponentInChildren<AccessoryWindowUi>(true) : null;
             int perRow = Mathf.Max(1, (int)((INNER_WIDTH + CELL_GAP) / CELL_STEP));
             int index = 0;
             for (int t = 0; t < types.Count; t++)
             {
                 AccessoryTypeAsset typeAsset = types[t];
                 int maxSlots = actor.getAccessoryMaxSlots(typeAsset.id);
+                _displayedLimits[typeAsset.id] = maxSlots;
                 IReadOnlyList<Accessory> worn = actor.getAccessories(typeAsset.id);
                 Dictionary<int, Accessory> wornBySlot = new Dictionary<int, Accessory>();
                 for (int i = 0; i < worn.Count; i++)
@@ -454,6 +487,7 @@ namespace WorldboxAccessories
                 _slotsLayout.preferredHeight = height > 0f ? height : 0f;
                 _slotsLayout.minHeight = height > 0f ? height : 0f;
             }
+            return true;
         }
 
         internal void RefreshForDisplay()
@@ -470,8 +504,10 @@ namespace WorldboxAccessories
         /// <summary>轻量刷新：仅重建上方栏位与按钮状态，不重建条目按钮。</summary>
         internal void RefreshSlotsAndStates()
         {
-            RefreshSlots();
-            RefreshStates();
+            if (RefreshSlots())
+            {
+                RefreshStates();
+            }
         }
 
         /// <summary>打开饰品编辑器页签。</summary>
@@ -523,34 +559,6 @@ namespace WorldboxAccessories
             return null;
         }
 
-        internal static void RefreshAllEditors()
-        {
-            for (int i = _open.Count - 1; i >= 0; i--)
-            {
-                if (_open[i] == null)
-                {
-                    _open.RemoveAt(i);
-                    continue;
-                }
-
-                _open[i].RefreshStates();
-            }
-        }
-
-        internal static void RefreshAllSlotsAndStates()
-        {
-            for (int i = _open.Count - 1; i >= 0; i--)
-            {
-                if (_open[i] == null)
-                {
-                    _open.RemoveAt(i);
-                    continue;
-                }
-
-                _open[i].RefreshSlotsAndStates();
-            }
-        }
-
         private static void AttachSlotCell(GameObject cellGo, AccessoryWindowUi owner, string typeId, int slot, Accessory accessory)
         {
             if (cellGo == null || owner == null)
@@ -563,11 +571,6 @@ namespace WorldboxAccessories
             cell.typeId = typeId;
             cell.slot = slot;
             cell.accessory = accessory;
-        }
-
-        private void OnDestroy()
-        {
-            _open.Remove(this);
         }
 
         internal void RefreshStates()
@@ -617,12 +620,17 @@ namespace WorldboxAccessories
         internal void Rebuild()
         {
             RefreshSlots();
+            RebuildItems();
+        }
 
+        private void RebuildItems()
+        {
             if (_itemsRoot == null)
             {
                 return;
             }
 
+            _itemsVersion = AccessoryUi.EditorVersion;
             CaptureCurrentOrder();
             _buttons.Clear();
             AccessoryUiCore.ClearChildren(_itemsRoot);

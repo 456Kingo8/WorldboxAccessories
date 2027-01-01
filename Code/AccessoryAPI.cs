@@ -8,7 +8,7 @@ namespace WorldboxAccessories
     /// </summary>
     public static class AccessoryAPI
     {
-        public const string VERSION = "0.1.0";
+        public const string VERSION = "0.2.0";
 
         /// <summary>语义化版本号。</summary>
         public static string ApiVersion
@@ -214,8 +214,9 @@ namespace WorldboxAccessories
         internal static void RaiseEquipped(Accessory accessory)
         {
             Action<Accessory> handlers = OnAccessoryEquipped;
-            try { AccessoryUi.RefreshStats(accessory != null ? accessory.wearer : null); } catch (Exception e) { ModLog.Error("stats refresh failed: " + e); }
-            try { AccessoryUi.RefreshAll(); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
+            Actor wearer = accessory?.wearer;
+            try { AccessoryUi.RefreshStats(wearer); } catch (Exception e) { ModLog.Error("stats refresh failed: " + e); }
+            try { AccessoryUi.RefreshForActor(wearer); } catch (Exception e) { ModLog.Error("UI refresh failed: " + e); }
             if (handlers == null)
             {
                 return;

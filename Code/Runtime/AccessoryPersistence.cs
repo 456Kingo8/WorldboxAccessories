@@ -203,6 +203,23 @@ namespace WorldboxAccessories
                     AccessoryRuntime.EnsureUidCounter(data.next_uid);
                 }
 
+                // 先恢复手动加成，原槽冲突时才能找到加成范围内的空位。
+                if (data.bonus_slots != null)
+                {
+                    foreach (SlotBonusSaveEntry entry in data.bonus_slots)
+                    {
+                        if (entry == null || string.IsNullOrEmpty(entry.type) || string.IsNullOrEmpty(entry.source))
+                        {
+                            continue;
+                        }
+
+                        comp ??= AccessoryRuntime.GetComponentRaw(actor, true);
+                        comp.SetBonus(entry.type, entry.source, entry.delta);
+                    }
+                }
+
+                int missingCount = 0;
+                string firstMissing = null;
                 if (data.accessories != null)
                 {
                     for (int i = 0; i < data.accessories.Count; i++)
@@ -231,6 +248,8 @@ namespace WorldboxAccessories
                             }
 
                             comp.sealed_list.Add(ToSealed(entry));
+                            missingCount++;
+                            firstMissing ??= entry.asset;
                             continue;
                         }
 
@@ -239,13 +258,7 @@ namespace WorldboxAccessories
                             comp = AccessoryRuntime.GetComponentRaw(actor, true);
                         }
 
-                        int slot = entry.slot;
-                        int max = comp.GetMaxSlots(asset.type);
-                        bool slotUsable = slot >= 0 && slot < max && comp.GetAt(asset.type, slot) == null;
-                        if (!slotUsable)
-                        {
-                            slot = comp.FindFreeSlot(asset.type);
-                        }
+                        int slot = ResolveRestoredSlot(comp, asset.type, entry.slot);
 
                         if (slot < 0)
                         {
@@ -256,6 +269,12 @@ namespace WorldboxAccessories
                         Accessory acc = CreateRestoredAccessory(asset, entry, actor, slot);
                         comp.Place(acc);
                     }
+                }
+
+                if (missingCount > 0)
+                {
+                    ModLog.Warning("sealed " + missingCount + " accessories on actor " + actor.data.id
+                        + " due to missing asset or type (first asset=" + firstMissing + ")");
                 }
 
                 if (data.sealed_entries != null)
@@ -279,27 +298,10 @@ namespace WorldboxAccessories
                     }
                 }
 
-                if (data.bonus_slots != null)
-                {
-                    for (int i = 0; i < data.bonus_slots.Count; i++)
-                    {
-                        SlotBonusSaveEntry entry = data.bonus_slots[i];
-                        if (entry == null || string.IsNullOrEmpty(entry.type) || string.IsNullOrEmpty(entry.source))
-                        {
-                            continue;
-                        }
-
-                        if (comp == null)
-                        {
-                            comp = AccessoryRuntime.GetComponentRaw(actor, true);
-                        }
-
-                        comp.SetBonus(entry.type, entry.source, entry.delta);
-                    }
-                }
-
                 if (comp != null)
                 {
+                    // 依赖模组可能已在本次读档前恢复注册。
+                    RecoverSealed(comp);
                     comp.InvalidateCache();
                 }
 
@@ -346,6 +348,7 @@ namespace WorldboxAccessories
 
         private static SealedAccessory ToSealed(AccessorySaveEntry entry)
         {
+            NoteReference(entry.asset);
             return new SealedAccessory
             {
                 uid = entry.uid,
@@ -354,6 +357,12 @@ namespace WorldboxAccessories
                 durability = entry.durability,
                 data = entry.data != null ? new Dictionary<string, string>(entry.data) : new Dictionary<string, string>()
             };
+        }
+
+        private static int ResolveRestoredSlot(AccessoryComponent comp, string typeId, int slot)
+        {
+            // 已佩戴记录先于属性合并恢复。即使暂时超限也保留原位，冲突时才按现有上限另找空位。
+            return slot >= 0 && comp.GetAt(typeId, slot) == null ? slot : comp.FindFreeSlot(typeId);
         }
 
         private static Accessory CreateRestoredAccessory(AccessoryAsset asset, AccessorySaveEntry entry, Actor actor, int slot)
@@ -524,47 +533,66 @@ namespace WorldboxAccessories
 
         // ---------- 定义变更：移除即封存，重新注册尝试恢复 ----------
 
-        internal static void OnDefinitionsChanged()
+        // 只有实际佩戴过或从存档封存过的 ID 才可能需要同步。临时注册本身不加入集合。
+        private static readonly HashSet<string> _referencedIds = new HashSet<string>();
+
+        internal static void NoteReference(string id) => _referencedIds.Add(id);
+
+        internal static void OnWorldCleared() => _referencedIds.Clear();
+
+        internal static void OnAssetChanged(AccessoryAsset asset)
+        {
+            if (_referencedIds.Contains(asset.id))
+            {
+                OnDefinitionsChanged();
+            }
+            else if (asset.group_id != AccessoryAssetGroupLibrary.DEFAULT_GROUP_ID)
+            {
+                AccessoryUi.RefreshEditorsRebuild();
+            }
+        }
+
+        internal static void OnDefinitionsChanged(bool reactivatedSlotStat = false)
         {
             if (_recovering || World.world == null || World.world.units == null)
             {
                 return;
             }
 
-            List<Actor> actors = new List<Actor>();
             foreach (Actor actor in World.world.units)
             {
-                if (actor != null)
-                {
-                    actors.Add(actor);
-                }
-            }
-
-            for (int i = 0; i < actors.Count; i++)
-            {
-                Actor actor = actors[i];
-                AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-                if (comp == null)
+                if (actor == null)
                 {
                     continue;
                 }
 
-                bool changed = SealActiveWithMissingDefinitions(comp);
-                changed |= RecoverSealed(comp);
-                if (changed)
+                AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
+                bool changed = false;
+                if (comp != null)
                 {
-                    comp.InvalidateCache();
-                    Save(actor);
+                    changed = SealActiveWithMissingDefinitions(comp);
+                    changed |= RecoverSealed(comp);
+                    if (changed)
+                    {
+                        comp.InvalidateCache();
+                        Save(actor);
+                    }
+                }
+
+                // 仅重新启用时也标记无组件生物：其特质或状态可能在停用期重算过。
+                if (changed || reactivatedSlotStat)
+                {
                     actor.setStatsDirty();
                 }
             }
 
             AccessoryUi.RefreshEditorsRebuild();
+            AccessoryUi.RefreshAll();
         }
 
         private static bool SealActiveWithMissingDefinitions(AccessoryComponent comp)
         {
-            List<Accessory> all = comp.AllAccessories();
+            IReadOnlyList<Accessory> all = comp.RenderSnapshot;
             bool changed = false;
             for (int i = 0; i < all.Count; i++)
             {
@@ -616,13 +644,7 @@ namespace WorldboxAccessories
                     continue;
                 }
 
-                int slot = sealedAcc.slot;
-                int max = comp.GetMaxSlots(asset.type);
-                bool slotUsable = slot >= 0 && slot < max && comp.GetAt(asset.type, slot) == null;
-                if (!slotUsable)
-                {
-                    slot = comp.FindFreeSlot(asset.type);
-                }
+                int slot = ResolveRestoredSlot(comp, asset.type, sealedAcc.slot);
 
                 if (slot < 0)
                 {

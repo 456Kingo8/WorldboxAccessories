@@ -22,11 +22,23 @@ namespace WorldboxAccessories
         /// <summary>描述文本；支持本地化键。</summary>
         public string description = "";
 
-        /// <summary>图标资源路径；空表示无图标。</summary>
+        /// <summary>界面图标路径；开启佩戴渲染且专用贴图不可用时，也作为佩戴贴图。</summary>
         public string path_icon = "";
+
+        /// <summary>佩戴时是否在生物身上绘制饰品；不影响界面图标、属性加成和回调。</summary>
+        public bool render_on_actor = false;
+
+        /// <summary>开启佩戴渲染时，默认绘制在身体前方；设为 false 则绘制在后方。</summary>
+        public bool render_in_front = true;
+
+        /// <summary>佩戴专用贴图；开启渲染后，空或加载失败时回退到 path_icon，两者均不可用则不绘制。</summary>
+        public string path_on_actor = "";
 
         /// <summary>已佩戴槽位的自定义背景图路径；空或加载失败时回退原版背景。</summary>
         public string path_background = "";
+
+        /// <summary>静态边框贴图（中心透明）；加载成功时替换佩戴槽默认外框，保留自定义背景。</summary>
+        public string path_border = "";
 
         /// <summary>稀有度，复用游戏 Rarity 枚举。</summary>
         public Rarity rarity = Rarity.R0_Normal;
@@ -53,6 +65,9 @@ namespace WorldboxAccessories
 
         /// <summary>最大耐久度；&lt;= 0 表示无限耐久（默认 -1）；&gt; 0 为最大耐久。</summary>
         public int durability = -1;
+
+        /// <summary>自定义 Tooltip 属性区；null 时显示默认属性、耐久与数量。</summary>
+        public AccessoryTooltipAction tooltip_stats;
 
         // ---------- 判定委托 ----------
 
@@ -82,6 +97,34 @@ namespace WorldboxAccessories
         public AccessoryLevelUpAction action_on_level_up;
         public AccessoryKillAction action_on_kill;
         public AccessoryDurabilityZeroAction action_durability_zero;
+
+        // 同一事件内数值越大越先执行；佩戴、卸下和耐久归零只通知当前实例。
+        private int _beforeDeathPriority = -1;
+        private int _deathPriority = -1;
+        private int _getHitPriority = -1;
+        private int _attackPriority = -1;
+        private int _healPriority = -1;
+        private int _specialEffectPriority = -1;
+        private int _levelUpPriority = -1;
+        private int _killPriority = -1;
+
+        public int action_before_death_priority { get => _beforeDeathPriority; set => SetPriority(ref _beforeDeathPriority, value); }
+        public int action_death_priority { get => _deathPriority; set => SetPriority(ref _deathPriority, value); }
+        public int action_get_hit_priority { get => _getHitPriority; set => SetPriority(ref _getHitPriority, value); }
+        public int action_attack_target_priority { get => _attackPriority; set => SetPriority(ref _attackPriority, value); }
+        public int action_heal_priority { get => _healPriority; set => SetPriority(ref _healPriority, value); }
+        public int action_special_effect_priority { get => _specialEffectPriority; set => SetPriority(ref _specialEffectPriority, value); }
+        public int action_on_level_up_priority { get => _levelUpPriority; set => SetPriority(ref _levelUpPriority, value); }
+        public int action_on_kill_priority { get => _killPriority; set => SetPriority(ref _killPriority, value); }
+
+        private static void SetPriority(ref int priority, int value)
+        {
+            if (priority != value)
+            {
+                priority = value;
+                AccessoryRuntime.NotifyDefinitionsChanged();
+            }
+        }
 
         internal AccessoryAsset CloneWithId(string newId)
         {

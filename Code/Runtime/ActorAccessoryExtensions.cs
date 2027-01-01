@@ -224,19 +224,7 @@ namespace WorldboxAccessories
         public static int getAccessoryMaxSlots(this Actor actor, string typeId)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp != null)
-            {
-                return comp.GetMaxSlots(typeId);
-            }
-
-            // 尚无组件（未佩戴且无槽位加成）时按种类默认槽位数计算
-            AccessoryTypeAsset typeAsset = AccessoryTypeAssetLibrary.instance.get(typeId);
-            if (typeAsset == null || typeAsset.default_slots <= 0)
-            {
-                return 0;
-            }
-
-            return typeAsset.default_slots;
+            return AccessoryComponent.GetMaxSlots(actor, typeId, comp);
         }
 
         public static int getAccessoryUsedSlots(this Actor actor, string typeId)
@@ -248,13 +236,21 @@ namespace WorldboxAccessories
         public static int getAccessoryFreeSlots(this Actor actor, string typeId)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp == null)
+            int max = AccessoryComponent.GetMaxSlots(actor, typeId, comp);
+            SortedDictionary<int, Accessory> slots = comp?.GetSlotMap(typeId);
+            if (max == 0 || slots == null)
             {
-                return actor.getAccessoryMaxSlots(typeId);
+                return max;
             }
 
-            int free = comp.GetMaxSlots(typeId) - comp.GetUsedSlots(typeId);
-            return free < 0 ? 0 : free;
+            // 超限实例仍处于佩戴状态，但不占用上限以内的空槽。
+            int free = max;
+            foreach (int slot in slots.Keys)
+            {
+                if (slot >= max) break;
+                free--;
+            }
+            return free;
         }
 
         // ---------- 槽位调整 ----------
@@ -268,6 +264,7 @@ namespace WorldboxAccessories
             }
 
             AccessoryPersistence.Save(actor);
+            AccessoryUi.RefreshAll();
             return true;
         }
 
@@ -280,6 +277,7 @@ namespace WorldboxAccessories
             }
 
             AccessoryPersistence.Save(actor);
+            AccessoryUi.RefreshAll();
             return true;
         }
     }

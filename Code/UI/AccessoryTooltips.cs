@@ -10,9 +10,11 @@ namespace WorldboxAccessories
     internal static class AccessoryTooltips
     {
         internal const string TOOLTIP_TYPE = "accessory";
+        private const string OVER_LIMIT_KEY = "accessory.slot_over_limit";
         private const string DATA_KEY = "accessory_asset_id";
         private const string DURABILITY_KEY = "accessory_durability";
         private const string WORN_KEY = "accessory_worn_count";
+        private const string STOCK_KEY = "accessory_stored_count";
 
         internal static void Initialize()
         {
@@ -36,7 +38,7 @@ namespace WorldboxAccessories
             AssetManager.tooltips.add(asset);
         }
 
-        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset, int pCurrentDurability = -1, int pCurrentWorn = -1)
+        internal static void ShowFor(GameObject pHost, AccessoryAsset pAsset, int pCurrentDurability = -1, int pCurrentWorn = -1, int pStoredCount = -1, bool pOverLimit = false)
         {
             if (pHost == null || pAsset == null)
             {
@@ -55,6 +57,7 @@ namespace WorldboxAccessories
             }
 
             data.custom_data_string.dict[DATA_KEY] = pAsset.id;
+            if (pOverLimit) data.custom_data_string.dict[OVER_LIMIT_KEY] = "1";
             if (pCurrentDurability >= 0)
             {
                 data.custom_data_string.dict[DURABILITY_KEY] = pCurrentDurability.ToString();
@@ -63,6 +66,11 @@ namespace WorldboxAccessories
             if (pCurrentWorn >= 0)
             {
                 data.custom_data_string.dict[WORN_KEY] = pCurrentWorn.ToString();
+            }
+
+            if (pStoredCount >= 0)
+            {
+                data.custom_data_string.dict[STOCK_KEY] = pStoredCount.ToString();
             }
 
             Tooltip.show(pHost, TOOLTIP_TYPE, data);
@@ -132,11 +140,8 @@ namespace WorldboxAccessories
                 if (iconImage != null)
                 {
                     Sprite sprite = AccessoryUiCore.GetCustomSprite(asset.path_icon);
-                    if (sprite != null)
-                    {
-                        iconImage.sprite = sprite;
-                        iconImage.color = Color.white;
-                    }
+                    iconImage.sprite = sprite;
+                    iconImage.color = sprite != null ? Color.white : Color.clear;
                 }
             }
 
@@ -160,10 +165,35 @@ namespace WorldboxAccessories
 
             // 描述与底部说明（颜色参数与原版 trait tooltip 一致传 null）
             string description = LocalizedTextManager.getText(asset.description, pTooltip.description, false);
+            if (pData.custom_data_string.dict.ContainsKey(OVER_LIMIT_KEY))
+            {
+                string warning = LocalizedTextManager.getText(OVER_LIMIT_KEY, pTooltip.description, false);
+                description = (string.IsNullOrEmpty(description) ? "" : description + "\n") + "<color=#FF5555>" + warning + "</color>";
+            }
             pTooltip.setDescription(description, null);
 
             // 不设置 description2（底部说明），避免动态文本导致本地化缺失
             pTooltip.resetBottomDescription();
+
+            int durability = asset.durability > 0 ? ReadCount(pData, DURABILITY_KEY, asset.durability) : -1;
+            int stock = ReadCount(pData, STOCK_KEY, -1);
+            int worn = stock >= 0 ? -1 : ReadCount(pData, WORN_KEY, 0);
+            SlotStatIcons icons = pTooltip.stats_description.GetComponent<SlotStatIcons>();
+            if (icons != null) icons.Clear();
+            pTooltip.clearTextRows();
+            if (asset.tooltip_stats != null)
+            {
+                try
+                {
+                    asset.tooltip_stats(pTooltip, asset, durability, worn, stock);
+                    return;
+                }
+                catch (System.Exception ex)
+                {
+                    ModLog.Warning("tooltip_stats failed (asset=" + asset.id + "): " + ex);
+                    pTooltip.clearTextRows();
+                }
+            }
 
             // 属性加成：复用原版 BaseStats 数值栏渲染
             if (asset.base_stats != null)
@@ -177,18 +207,7 @@ namespace WorldboxAccessories
             // 耐久度：参考装备 tooltip，在属性加成之后以数值行写出
             if (asset.durability > 0)
             {
-                int current = asset.durability;
-                string durText;
-                if (pData.custom_data_string.dict.TryGetValue(DURABILITY_KEY, out durText))
-                {
-                    int parsed;
-                    if (int.TryParse(durText, out parsed))
-                    {
-                        current = parsed;
-                    }
-                }
-
-                pTooltip.addLineText("durability", current + "/" + asset.durability, null, false, true, 21);
+                pTooltip.addLineText("durability", durability + "/" + asset.durability, null, false, true, 21);
             }
             else
             {
@@ -197,28 +216,30 @@ namespace WorldboxAccessories
                 pTooltip.addLineText("durability", infiniteText, null, false, true, 21);
             }
 
-            // 最大佩戴数：位于耐久度下一行，格式 当前佩戴数/最大佩戴数
-            int worn = 0;
-            string wornText;
-            if (pData.custom_data_string.dict.TryGetValue(WORN_KEY, out wornText))
+            if (stock >= 0)
             {
-                int.TryParse(wornText, out worn);
+                string stockLabel = LocalizedTextManager.getText("accessory.city.stock", pTooltip.description, false);
+                pTooltip.addLineText(stockLabel, stock.ToString(), null, false, false, 21);
             }
 
-            string repeatValue;
-            if (asset.max_repeat_count >= 0)
-            {
-                repeatValue = worn + "/" + asset.max_repeat_count;
-            }
-            else
-            {
-                string repeatInfinite = LocalizedTextManager.getText("accessory.repeat_infinite", pTooltip.description, false);
-                repeatValue = worn + "/" + repeatInfinite;
-            }
+            string limit = asset.max_repeat_count >= 0
+                ? asset.max_repeat_count.ToString()
+                : LocalizedTextManager.getText("accessory.repeat_infinite", pTooltip.description, false);
+            string repeatValue = stock >= 0 ? limit : worn + "/" + limit;
 
             // addLineText 的 Localize 会把 '.' 转 '_'，因此先按本地化键取文本再以原文写入
             string repeatLabel = LocalizedTextManager.getText("accessory.max_repeat", pTooltip.description, false);
             pTooltip.addLineText(repeatLabel, repeatValue, null, false, false, 21);
+            if (asset.base_stats != null)
+            {
+                SlotStatIcons.Show(pTooltip.stats_description, icons);
+            }
+        }
+
+        private static int ReadCount(TooltipData data, string key, int fallback)
+        {
+            return data.custom_data_string.dict.TryGetValue(key, out string text) && int.TryParse(text, out int value)
+                ? value : fallback;
         }
 
         private static string GetRarityLabelKey(Rarity pRarity)
