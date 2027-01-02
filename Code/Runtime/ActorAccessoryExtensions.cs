@@ -39,16 +39,16 @@ namespace WorldboxAccessories
         }
 
         internal static AccessoryEquipResult TryAddInternal(Actor actor, string assetId, int? explicitSlot,
-            out Accessory result, StoredAccessory stored = null)
+            out Accessory result, StoredAccessory stored = null, Func<Accessory, bool> commitTransfer = null)
         {
             // 回调可能复用调用方的 out 变量。只在本次操作结束后写回，不能用它判断是否提交。
-            var status = TryEquipCore(actor, assetId, explicitSlot, stored, out Accessory committed);
+            var status = TryEquipCore(actor, assetId, explicitSlot, stored, commitTransfer, out Accessory committed);
             result = committed;
             return status;
         }
 
         private static AccessoryEquipResult TryEquipCore(Actor actor, string assetId, int? explicitSlot,
-            StoredAccessory stored, out Accessory committed)
+            StoredAccessory stored, Func<Accessory, bool> commitTransfer, out Accessory committed)
         {
             committed = null;
 
@@ -63,7 +63,8 @@ namespace WorldboxAccessories
                 return AccessoryEquipResult.InvalidActor;
             }
 
-            AccessoryTypeAsset typeAsset = AccessoryTypeAssetLibrary.instance.get(asset.type);
+            string placedType = asset.type;
+            AccessoryTypeAsset typeAsset = AccessoryTypeAssetLibrary.instance.get(placedType);
             if (typeAsset == null)
             {
                 return AccessoryEquipResult.InvalidType;
@@ -103,6 +104,13 @@ namespace WorldboxAccessories
                 return AccessoryEquipResult.SaveLocked;
             }
 
+            bool DefinitionsCurrent() => asset.id == assetId && asset.type == placedType
+                && ReferenceEquals(AccessoryAssetLibrary.instance.get(assetId), asset)
+                && ReferenceEquals(AccessoryTypeAssetLibrary.instance.get(placedType), typeAsset);
+
+            // 条件回调可能撤销或替换定义，不能对已失效的对象触发佩戴动作。
+            if (!actor.isAlive() || !DefinitionsCurrent()) return AccessoryEquipResult.EquipInterrupted;
+
             AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, true);
             int slot;
             if (explicitSlot.HasValue)
@@ -128,7 +136,6 @@ namespace WorldboxAccessories
                 }
             }
 
-            string placedType = asset.type;
             Accessory accessory = stored == null
                 ? new Accessory(asset, AccessoryRuntime.NextUid(), actor, slot)
                 : stored.CreateInstance(asset, actor, slot);
@@ -138,9 +145,7 @@ namespace WorldboxAccessories
             }
 
             // 回调可操作其他饰品，甚至移除定义或释放人物。只认当前组件内的原实例。
-            bool StillEquipped() => comp.Owns(accessory) && actor.data != null && actor.isAlive()
-                && ReferenceEquals(AccessoryAssetLibrary.instance.get(assetId), asset)
-                && AccessoryTypeAssetLibrary.instance.contains(placedType);
+            bool StillEquipped() => comp.Owns(accessory) && actor.data != null && actor.isAlive() && DefinitionsCurrent();
 
             accessory.equipping = true;
             try
@@ -155,7 +160,9 @@ namespace WorldboxAccessories
                 AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
                 if (!StillEquipped()) return AccessoryEquipResult.EquipInterrupted;
 
-                AccessoryPersistence.Save(actor, accessory);
+                // 双方写入都成功才结束试戴。失败时沿用下方回滚，只撤销本件。
+                bool saved = commitTransfer != null ? commitTransfer(accessory) : AccessoryPersistence.Save(actor, accessory);
+                if (!saved) return AccessoryEquipResult.EquipInterrupted;
                 committed = accessory;
                 return AccessoryEquipResult.Success;
             }
@@ -170,13 +177,13 @@ namespace WorldboxAccessories
                     accessory.wearer = null;
                     if (actor.data != null && ReferenceEquals(AccessoryRuntime.GetComponentRaw(actor, false), comp))
                     {
+                        AccessoryPersistence.Save(actor);
                         actor.setStatsDirty();
                         if (actor.isAlive())
                         {
                             AccessoryUi.RefreshStats(actor);
                             AccessoryUi.RefreshForActor(actor);
                         }
-                        AccessoryPersistence.Save(actor);
                     }
                 }
             }

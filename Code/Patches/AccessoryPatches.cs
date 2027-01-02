@@ -111,14 +111,14 @@ namespace WorldboxAccessories
     }
 
     /// <summary>
-    /// 攻击：在 MapBox.applyAttack 伤害结算前分发，返回 false 取消本次攻击（不造成伤害、不触发击杀/击退等），
-    /// 同时仍调用原版 attackTargetActions 以保留原版 trait 的 action_attack_target 行为。
+    /// 攻击：在 MapBox.applyAttack 伤害结算前分发。返回 false 只跳过当前目标的结算，
+    /// 保留原版 attackTargetActions 特质动作，不占用命中名额。
     /// </summary>
     [HarmonyPatch(typeof(MapBox), nameof(MapBox.applyAttack))]
     internal static class MapBoxApplyAttackPatch
     {
         [HarmonyPrefix]
-        private static bool Prefix(AttackData pData, BaseSimObject pTargetToCheck)
+        private static bool Prefix(AttackData pData, BaseSimObject pTargetToCheck, ref AttackDataResult __result)
         {
             BaseSimObject initiator = pData.initiator;
             if (initiator == null || !initiator.isActor() || initiator.a == null)
@@ -141,7 +141,9 @@ namespace WorldboxAccessories
                     ModLog.Error("action_attack_target vanilla passthrough failed: " + e);
                 }
 
-                ModLog.Info("action_attack_target intercepted attack (actor=" + attacker.data.id + ")");
+                // 只跳过当前目标。默认值 Hit 会触发命中特效并扣减剩余目标数。
+                __result = AttackDataResult.Continue;
+                ModLog.Info("action_attack_target intercepted attack (actor=" + (attacker.data?.id ?? 0L) + ")");
                 return false;
             }
 
@@ -397,7 +399,29 @@ namespace WorldboxAccessories
         [HarmonyPostfix]
         private static void Postfix(Actor __instance)
         {
-            AccessoryPersistence.FlushCustomData(__instance);
+            AccessoryPersistence.FlushPending(__instance);
+        }
+    }
+
+    // 原版销毁城市后会把 City 放回对象池。
+    [HarmonyPatch(typeof(City), nameof(City.Dispose))]
+    internal static class CityAccessoryDisposePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(City __instance)
+        {
+            CityAccessoryStorage.Forget(__instance);
+        }
+    }
+
+    // CityManager.save 在 City.save 返回后收集 CityData，未访问过的城市无需加载仓库。
+    [HarmonyPatch(typeof(City), nameof(City.save))]
+    internal static class CityAccessorySavePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(City __instance)
+        {
+            CityAccessoryStorage.FlushPending(__instance);
         }
     }
 

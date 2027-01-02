@@ -22,8 +22,20 @@ namespace WorldboxAccessories
 
     internal sealed class CityAccessoryState
     {
+        private readonly BaseSystemData owner;
+        private readonly long cityId;
+
+        internal CityAccessoryState(City city)
+        {
+            owner = city.data;
+            cityId = owner.id;
+        }
+
+        internal bool Matches(City city) => ReferenceEquals(owner, city.data) && cityId == owner.id;
+
         internal bool restored;
         internal bool locked;
+        internal bool pendingWrite;
         internal readonly List<StoredAccessory> accessories = new List<StoredAccessory>();
     }
 
@@ -47,29 +59,30 @@ namespace WorldboxAccessories
             _states = new ConditionalWeakTable<City, CityAccessoryState>();
         }
 
-        private static CityAccessoryState GetState(City city)
+        internal static void Forget(City city)
         {
-            if (!_states.TryGetValue(city, out CityAccessoryState state))
-            {
-                state = new CityAccessoryState();
-                _states.Add(city, state);
-            }
-
-            return state;
+            if (city != null) _states.Remove(city);
         }
 
-        private static void EnsureLoaded(City city)
-        {
-            if (city == null || city.data == null)
-            {
-                return;
-            }
+        private static bool IsCurrent(City city, CityAccessoryState state) =>
+            state.Matches(city) && _states.TryGetValue(city, out var current) && ReferenceEquals(current, state);
 
-            CityAccessoryState state = GetState(city);
-            if (state.restored || state.locked)
+        private static CityAccessoryState GetState(City city)
+        {
+            if (city?.data == null) return null;
+            if (!_states.TryGetValue(city, out var state) || !state.Matches(city))
             {
-                return;
+                if (state != null) Forget(city);
+                state = new CityAccessoryState(city);
+                _states.Add(city, state);
             }
+            if (state.restored || state.locked) return state;
+            Load(city, state);
+            return IsCurrent(city, state) ? state : null;
+        }
+
+        private static void Load(City city, CityAccessoryState state)
+        {
 
             try
             {
@@ -104,7 +117,7 @@ namespace WorldboxAccessories
                 CityAccessorySaveData data;
                 try
                 {
-                    data = JsonConvert.DeserializeObject<CityAccessorySaveData>(json);
+                    data = JsonConvert.DeserializeObject<CityAccessorySaveData>(json, AccessoryPersistence.ReadSettings);
                 }
                 catch (Exception e)
                 {
@@ -146,25 +159,38 @@ namespace WorldboxAccessories
             }
         }
 
-        private static void Save(City city)
+        internal static void FlushPending(City city)
         {
-            if (city == null || city.data == null)
+            if (city != null && _states.TryGetValue(city, out var state) && state.pendingWrite)
             {
-                return;
+                Save(city, state);
             }
+        }
 
-            EnsureLoaded(city);
-            CityAccessoryState state = GetState(city);
-            if (state.locked)
+        private static bool Save(City city, CityAccessoryState state, StoredAccessory exclude = null)
+        {
+            if (!IsCurrent(city, state) || !state.restored || state.locked) return false;
+            try
             {
-                // 高版本数据原样保留，不覆盖
-                return;
+                city.data.set(DATA_KEY, Serialize(state, exclude));
+                state.pendingWrite = false;
+                return true;
             }
+            catch (Exception e)
+            {
+                state.pendingWrite = true;
+                ModLog.Error("failed to save city accessories for city " + city.data?.id + ": " + e);
+                return false;
+            }
+        }
 
+        private static string Serialize(CityAccessoryState state, StoredAccessory exclude)
+        {
             CityAccessorySaveData data = new CityAccessorySaveData();
             for (int i = 0; i < state.accessories.Count; i++)
             {
                 StoredAccessory item = state.accessories[i];
+                if (ReferenceEquals(item, exclude)) continue;
                 data.accessories.Add(new CityAccessorySaveEntry
                 {
                     uid = item.uid,
@@ -176,14 +202,7 @@ namespace WorldboxAccessories
                 });
             }
 
-            try
-            {
-                city.data.set(DATA_KEY, JsonConvert.SerializeObject(data, Formatting.None));
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("failed to save city accessories for city " + city.data.id + ": " + e);
-            }
+            return JsonConvert.SerializeObject(data, Formatting.None);
         }
 
         /// <summary>每种饰品种类的仓库栏位数量（与城市 maximum_items 一致，至少 1）。</summary>
@@ -210,13 +229,7 @@ namespace WorldboxAccessories
 
         internal static int Count(City city)
         {
-            if (city == null)
-            {
-                return 0;
-            }
-
-            EnsureLoaded(city);
-            return GetState(city).accessories.Count;
+            return GetState(city)?.accessories.Count ?? 0;
         }
 
         /// <summary>返回城市仓库中饰品数据的副本（供城市 UI 展示）。</summary>
@@ -228,9 +241,8 @@ namespace WorldboxAccessories
                 return result;
             }
 
-            EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
-            if (!state.locked)
+            if (state != null && !state.locked)
             {
                 result.AddRange(state.accessories);
             }
@@ -246,9 +258,8 @@ namespace WorldboxAccessories
                 return;
             }
 
-            EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
-            if (state.locked)
+            if (state == null || state.locked)
             {
                 return;
             }
@@ -317,13 +328,13 @@ namespace WorldboxAccessories
                 state.accessories[positions[i]] = reordered[i];
             }
 
-            Save(city);
+            Save(city, state);
         }
 
         /// <summary>尝试把饰品存入城市仓库对应种类的栏位中；栏位已满或定义缺失时返回 false。</summary>
         internal static bool TryStore(City city, StoredAccessory item)
         {
-            if (city == null || item == null || string.IsNullOrEmpty(item.asset_id))
+            if (city == null || city.data == null || item == null || string.IsNullOrEmpty(item.asset_id))
             {
                 return false;
             }
@@ -334,9 +345,8 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
-            if (state.locked)
+            if (state == null || !state.restored || state.locked)
             {
                 return false;
             }
@@ -359,7 +369,8 @@ namespace WorldboxAccessories
             }
 
             state.accessories.Add(item);
-            Save(city);
+            // 死亡掉落没有可退回的来源；保留入库件，在城市存图前补写。
+            Save(city, state);
             ModLog.Info("accessory stored in city warehouse (city=" + (city.data != null ? city.data.id.ToString() : "?")
                 + ", type=" + asset.type + ", asset=" + item.asset_id + ", uid=" + item.uid
                 + ", slots=" + (used + 1) + "/" + capacity + ")");
@@ -372,7 +383,7 @@ namespace WorldboxAccessories
         /// </summary>
         internal static bool TryGiveOne(City city, Actor actor)
         {
-            if (city == null || actor == null || !actor.isAlive())
+            if (city == null || city.data == null || actor == null || !actor.isAlive())
             {
                 return false;
             }
@@ -382,28 +393,40 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
-            if (state.locked || state.accessories.Count == 0 || !AccessoryPersistence.CanReceive(actor))
+            if (state == null || state.locked || state.accessories.Count == 0 || !AccessoryPersistence.CanReceive(actor))
             {
                 return false;
             }
 
+            if (!IsCurrent(city, state)) return false;
+            bool commitAttempted = false;
             for (int i = 0; i < state.accessories.Count; i++)
             {
                 int before = state.accessories.Count;
                 StoredAccessory item = state.accessories[i];
-                if (AccessoryDropService.TryEquipStored(actor, item, "city"))
+                bool Commit(Accessory received)
                 {
-                    // 回调中其他库存可能已被领取或重排，旧下标不再可靠。
-                    state.accessories.Remove(item);
-                    Save(city);
+                    commitAttempted = true;
+                    // 回调可能嵌套领取、重排或清图。仅在原仓库仍持有本件时提交。
+                    if (!IsCurrent(city, state) || !state.accessories.Contains(item)) return false;
+
+                    // 先写人物，再写不含本件的库存。任一失败都保留原库存，由试戴流程撤销人物侧。
+                    if (!AccessoryPersistence.Save(actor, received) || !Save(city, state, item)) return false;
+                    return state.accessories.Remove(item);
+                }
+
+                if (AccessoryDropService.TryEquipStored(actor, item, "city", Commit))
+                {
                     ModLog.Info("city distributed accessory (city=" + (city.data != null ? city.data.id.ToString() : "?")
                         + ", asset=" + item.asset_id + ", uid=" + item.uid
                         + ", actor=" + (actor.data != null ? actor.data.id.ToString() : "?") + ")");
                     CityAccessoryWindowUi.RefreshForCity(city);
                     return true;
                 }
+
+                // 提交失败后停止本次发放，不对其他候选重复执行佩戴动作。
+                if (commitAttempted || !IsCurrent(city, state)) return false;
 
                 // 本件在尝试期间不会被嵌套领取，但前面的件可能已出库。仅在库存缩小时重新定位。
                 if (state.accessories.Count < before) i = state.accessories.IndexOf(item);

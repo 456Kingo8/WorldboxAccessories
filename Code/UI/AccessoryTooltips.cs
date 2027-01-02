@@ -3,6 +3,94 @@ using UnityEngine.UI;
 
 namespace WorldboxAccessories
 {
+    // 原版按提示类型复用实例。只改饰品实例，在原版重新布局、定位之前应用尺寸。
+    [DefaultExecutionOrder(100)]
+    internal sealed class AccessoryTooltipSize : MonoBehaviour
+    {
+        private RectTransform root;
+        private LayoutElement minimum;
+        private readonly System.Collections.Generic.List<(RectTransform rect, float width)> widths = new();
+        private Text description;
+        private HorizontalWrapMode originalWrap;
+
+        internal static void Apply(Tooltip tip, AccessoryAsset asset)
+        {
+            float width = asset.tooltip_width;
+            float height = asset.tooltip_height;
+            bool customWidth = width > 0 && !float.IsInfinity(width);
+            bool customHeight = height > 0 && !float.IsInfinity(height);
+            var size = tip.GetComponent<AccessoryTooltipSize>();
+            if (size != null) size.Restore();
+            if (!customWidth && !customHeight) return;
+            if (size == null) size = tip.gameObject.AddComponent<AccessoryTooltipSize>();
+
+            size.enabled = true;
+            size.root = (RectTransform)tip.transform;
+            float scale = tip.GetComponentInParent<Canvas>().scaleFactor * tip.transform.localScale.x;
+            if (scale <= 0) scale = 1;
+            if (customHeight)
+            {
+                // 保留原版 ContentSizeFitter，让内容大于指定高度时仍能撑开背景。
+                if (size.minimum == null) size.minimum = tip.gameObject.AddComponent<LayoutElement>();
+                size.minimum.minHeight = Mathf.Min(height, Screen.height / scale);
+            }
+            if (!customWidth) return;
+
+            float delta = Mathf.Min(width, Screen.width / scale) - size.root.rect.width;
+            size.Resize(size.root, delta);
+            // 预制体各层布局组只控制高度。保留原边距，不拉伸图标、星级或图标背景。
+            foreach (RectTransform row in size.root)
+            {
+                if (row.name == "Species") continue;
+                size.Resize(row, delta);
+                foreach (RectTransform child in row)
+                {
+                    if (child.name == "IconBG") continue;
+                    size.Resize(child, delta);
+                    if (row.name == "Icon and Info" && child.name == "Background")
+                        foreach (RectTransform label in child) size.Resize(label, delta);
+                }
+            }
+            size.description = tip.description;
+            size.originalWrap = tip.description.horizontalOverflow;
+            tip.description.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+
+        private void Resize(RectTransform rect, float delta)
+        {
+            if (rect.anchorMin.x != rect.anchorMax.x) return;
+            widths.Add((rect, rect.sizeDelta.x));
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(1, rect.sizeDelta.x + delta));
+        }
+
+        private void Restore()
+        {
+            foreach (var entry in widths)
+                if (entry.rect != null) entry.rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, entry.width);
+            widths.Clear();
+            if (description != null) description.horizontalOverflow = originalWrap;
+            description = null;
+            if (minimum != null) minimum.minHeight = -1;
+            enabled = false;
+        }
+
+        private void OnDisable()
+        {
+            if (enabled) Restore();
+        }
+
+        // 原版按鼠标方向选边；宽提示在两侧空间都不足时还需移回屏内。
+        private void LateUpdate()
+        {
+            Vector3 pos = root.position;
+            Vector3 scale = root.lossyScale;
+            Rect bounds = root.rect;
+            pos.x = Mathf.Clamp(pos.x, -bounds.xMin * scale.x, Screen.width - bounds.xMax * scale.x);
+            pos.y = Mathf.Clamp(pos.y, -bounds.yMin * scale.y, Screen.height - bounds.yMax * scale.y);
+            root.position = pos;
+        }
+    }
+
     /// <summary>
     /// 饰品 tooltip：注册独立 tooltip 类型，复用原版 traits 的 tooltip 预制体与渲染格式
     /// （名称/稀有度着色、图标、星级、描述、底部说明、BaseStats 数值栏与耐久度行）。
@@ -95,6 +183,7 @@ namespace WorldboxAccessories
                 return;
             }
 
+            AccessoryTooltipSize.Apply(pTooltip, asset);
             Rarity rarity = asset.rarity;
             Color rarityColor = RarityExtensions.getRarityColor(rarity);
             Transform root = pTooltip.transform;

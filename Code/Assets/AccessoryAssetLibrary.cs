@@ -92,6 +92,7 @@ namespace WorldboxAccessories
             }
 
             AccessoryAsset result = base.add(pAsset);
+            _array = null;
             AccessoryPersistence.OnAssetChanged(pAsset);
             return result;
         }
@@ -236,6 +237,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            _array = null;
             AccessoryPersistence.OnAssetChanged(asset);
             return true;
         }

@@ -66,6 +66,12 @@ namespace WorldboxAccessories
         /// <summary>最大耐久度；&lt;= 0 表示无限耐久（默认 -1）；&gt; 0 为最大耐久。</summary>
         public int durability = -1;
 
+        /// <summary>提示窗口宽度（UI 单位）；非正值使用原版宽度。</summary>
+        public float tooltip_width;
+
+        /// <summary>提示窗口最小高度（UI 单位）；非正值完全按内容自适应。</summary>
+        public float tooltip_height;
+
         /// <summary>自定义 Tooltip 属性区；null 时显示默认属性、耐久与数量。</summary>
         public AccessoryTooltipAction tooltip_stats;
 

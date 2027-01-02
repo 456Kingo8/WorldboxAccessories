@@ -76,6 +76,7 @@ namespace WorldboxAccessories
             }
 
             AccessoryAssetGroup result = base.add(pAsset);
+            _array = null;
             AccessoryUi.RefreshEditorsRebuild();
             return result;
         }
@@ -159,6 +160,7 @@ namespace WorldboxAccessories
 
             dict.Remove(id);
             list.Remove(asset);
+            _array = null;
             AccessoryUi.RefreshEditorsRebuild();
             return true;
         }

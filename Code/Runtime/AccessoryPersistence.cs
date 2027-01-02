@@ -77,6 +77,7 @@ namespace WorldboxAccessories
     {
         internal bool restored;
         internal bool locked;
+        internal bool pendingWrite;
     }
 
     /// <summary>
@@ -87,6 +88,13 @@ namespace WorldboxAccessories
         internal const string DATA_KEY = "worldboxaccessories.accessories";
         internal const string BROKEN_KEY = DATA_KEY + ".broken";
         internal const int CURRENT_VERSION = 1;
+
+        // 自定义键（包括 $ref、$type 等）和日期形字符串都是内容模组的原始数据。
+        internal static readonly JsonSerializerSettings ReadSettings = new JsonSerializerSettings
+        {
+            MetadataPropertyHandling = MetadataPropertyHandling.Ignore,
+            DateParseHandling = DateParseHandling.None
+        };
 
         private const int MAX_DATA_KEY_LENGTH = 256;
         private const int MAX_DATA_KEYS = 16;
@@ -209,7 +217,7 @@ namespace WorldboxAccessories
                 AccessorySaveData data;
                 try
                 {
-                    data = JsonConvert.DeserializeObject<AccessorySaveData>(json);
+                    data = JsonConvert.DeserializeObject<AccessorySaveData>(json, ReadSettings);
                 }
                 catch (Exception e)
                 {
@@ -432,10 +440,17 @@ namespace WorldboxAccessories
 
         // ---------- 存档 ----------
 
-        internal static void FlushCustomData(Actor actor)
+        internal static void FlushPending(Actor actor)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
             if (comp == null || _recovering) return;
+
+            // 移动、卸下最后一件等结构变化未必有字典差异。
+            if (GetState(actor).pendingWrite)
+            {
+                Save(actor);
+                return;
+            }
 
             var all = comp.RenderSnapshot;
             for (int i = 0; i < all.Count; i++)
@@ -446,20 +461,29 @@ namespace WorldboxAccessories
             }
         }
 
-        internal static void Save(Actor actor, Accessory committing = null)
+        internal static bool Save(Actor actor, Accessory committing = null)
         {
-            if (actor == null || actor.data == null || _recovering)
-            {
-                return;
-            }
+            if (actor == null || actor.data == null || _recovering) return false;
 
             PersistState state = GetState(actor);
+            if (state.locked) return false;
             state.restored = true;
-            if (state.locked)
+            try
             {
-                return;
+                Write(actor, committing);
+                state.pendingWrite = false;
+                return true;
             }
+            catch (Exception e)
+            {
+                state.pendingWrite = true;
+                ModLog.Error("failed to save accessories for actor " + actor.data?.id + ": " + e);
+                return false;
+            }
+        }
 
+        private static void Write(Actor actor, Accessory committing)
+        {
             AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
             AccessorySaveData data = new AccessorySaveData
             {
@@ -530,18 +554,11 @@ namespace WorldboxAccessories
                 return;
             }
 
-            try
+            actor.data.set(DATA_KEY, JsonConvert.SerializeObject(data, Formatting.None));
+            // 只有写入成功才更新快照。
+            foreach (var entry in data.accessories)
             {
-                actor.data.set(DATA_KEY, JsonConvert.SerializeObject(data, Formatting.None));
-                // 复用本次序列化的字典副本；写入失败则沿用旧快照，下次存图仍能重试。
-                foreach (var entry in data.accessories)
-                {
-                    entry.source.SavedCustomData = entry.data.Count == 0 ? null : entry.data;
-                }
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("failed to save accessories for actor " + actor.data.id + ": " + e);
+                entry.source.SavedCustomData = entry.data.Count == 0 ? null : entry.data;
             }
         }
 

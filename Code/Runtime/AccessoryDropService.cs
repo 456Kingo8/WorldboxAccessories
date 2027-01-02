@@ -25,7 +25,8 @@ namespace WorldboxAccessories
         /// 尝试把一份饰品数据按正常佩戴流程装备给目标生物（保留 uid / 耐久 / custom_data）。
         /// 校验失败不产生任何修改。
         /// </summary>
-        internal static bool TryEquipStored(Actor target, StoredAccessory item, string source)
+        internal static bool TryEquipStored(Actor target, StoredAccessory item, string source,
+            System.Func<Accessory, bool> commitTransfer = null)
         {
             if (item == null || item.transferring) return false;
 
@@ -33,7 +34,7 @@ namespace WorldboxAccessories
             item.transferring = true;
             try
             {
-                var result = ActorAccessoryExtensions.TryAddInternal(target, item.asset_id, null, out Accessory acc, item);
+                var result = ActorAccessoryExtensions.TryAddInternal(target, item.asset_id, null, out Accessory acc, item, commitTransfer);
                 if (result != AccessoryEquipResult.Success) return false;
 
                 item.uid = acc.uid;

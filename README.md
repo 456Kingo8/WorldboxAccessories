@@ -1,6 +1,6 @@
 # WorldboxAccessories
 
-**v0.2.1** · [WorldBox](https://worldboxgame.com/) 0.51.x（实测 0.51.2）· [NeoModLoader](https://github.com/WorldBoxOpenMods/NeoModLoader)（NML）
+**v0.2.2** · [WorldBox](https://worldboxgame.com/) 0.51.x（实测 0.51.2）· [NeoModLoader](https://github.com/WorldBoxOpenMods/NeoModLoader)（NML）
 
 WorldboxAccessories 为生物提供独立于原版装备的饰品栏位、编辑器和城市饰品仓库。**本模组提供框架，具体饰品由其他模组注册。** 框架不附带示例或测试饰品。
 
@@ -16,7 +16,15 @@ WorldboxAccessories 为生物提供独立于原版装备的饰品栏位、编辑
 
 ## 升级说明
 
-**从 v0.2.0 升级到 v0.2.1 无需重开世界。** 先备份存档，退出游戏后替换旧版框架，只保留一份 GUID 为 `WorldboxAccessories` 的模组。人物和城市的饰品存档格式仍为 `1`。
+**从 v0.2.0 或 v0.2.1 升级到 v0.2.2 无需重开世界。** 先备份存档，退出游戏后替换旧版框架，只保留一份 GUID 为 `WorldboxAccessories` 的模组。人物和城市的饰品存档格式仍为 `1`。
+
+**v0.2.2 更新**
+
+- **悬停提示**：可按饰品设置[窗口宽度和最小高度](#自定义悬停提示)，未配置时沿用原版布局。
+- **城市仓库**：修复新村继承已毁村庄库存的问题。已误存的物品不会自动删除。拖拽松手即保存发放顺序，交接写入失败时保留原库存。
+- **存档与攻击**：保留 `custom_data` 中的特殊键名和日期字符串。取消对当前目标的攻击不再消耗命中名额，仍执行原版特质动作。
+
+**从 v0.2.0 升级时还需注意**
 
 - **存档与仓库**：读档时修复人物、封存记录和城市库存之间的实例编号冲突。只改 `custom_data` 也能随世界保存。城市发放失败时保留原件，仓库每次刷新只统计一次同款数量。详见[耐久、掉落与存档](#耐久掉落与存档)。
 - **死亡效果**：`action_death` 改为确认死亡后才通知。依赖此回调救人的内容模组应改用 `action_before_death` 并返回 `false`。详见[免死与死亡通知的调用顺序](#免死与死亡通知的调用顺序)。
@@ -31,7 +39,7 @@ WorldboxAccessories 为生物提供独立于原版装备的饰品栏位、编辑
 | 人物主信息页 | 只显示已佩戴的饰品。左键跳转到编辑器，右键卸下所点实例，拖拽调整同类饰品顺序。 |
 | 饰品编辑器 · 佩戴槽 | 左键定位饰品，右键卸下。拖到同类空槽可移动，拖到已占用槽可交换。淡显的种类图标表示空槽。 |
 | 饰品编辑器 · 全部饰品 | 左键尝试佩戴，失败时提示原因。右键卸下同款中槽位编号最大的一件。拖拽列表只改变排序。 |
-| 城市饰品仓库 | 按种类查看和拖拽排序。悬停可查看同款库存、单个生物的佩戴上限及当前实例的耐久。 |
+| 城市饰品仓库 | 按种类查看，拖拽结束时提交同类发放顺序，无需重开窗口。悬停可查看同款库存、单个生物的佩戴上限及当前实例的耐久。 |
 
 栏位减少时，超出上限的饰品仍保留。悬停可看到红色提示；卸下后，超限槽位随之消失。
 
@@ -127,13 +135,13 @@ if (result == AccessoryEquipResult.Success)
 | 佩戴条件不符或同款已达上限 | `CannotWear`、`RepeatLimitReached` |
 | 指定槽越界、已占用或没有空槽 | `SlotOutOfRange`、`SlotOccupied`、`NoFreeSlot` |
 | 人物数据尚不可用（`actor.data == null`）、框架正在恢复饰品数据，或该人物的饰品存档格式版本过高 | `SaveLocked`。前两种情况可待数据就绪后重试；格式版本过高时保留原数据并禁止写入。 |
-| 回调期间实例失去归属或定义失效 | `EquipInterrupted`。停止后续佩戴通知，但不撤销已执行回调自身的副作用。 |
+| 条件或佩戴回调期间失去归属、定义失效，或交接写入失败 | `EquipInterrupted`。撤销试戴，保留原库存；已执行的回调副作用不会撤销。存图补写不会重放回调。 |
 
 佩戴、卸下回调和对应的全局通知执行期间，再次卸下**正在处理的同一件**会返回 `false`，不会排队重试。仍可联动操作其他实例，包括同款饰品。`action_on_unequip` 可读取旧槽；`OnAccessoryUnequipped` 时已离槽，但仍可读取原 `wearer`。
 
 ### 两种加槽方式
 
-**按来源手动调整**：同一生物、种类和 `sourceKey` 重复设置时覆盖旧值，不同来源相加。负数收缩栏位，设为 `0` 只移除该来源。生物为空、种类未注册或所需的 `sourceKey` 为空时，增删不生效，查询返回 `0`。
+**按来源手动调整**：同一生物、种类和 `sourceKey` 重复设置时覆盖旧值，不同来源相加。负数收缩栏位，设为 `0` 只移除该来源。生物为空、种类未注册或所需的 `sourceKey` 为空时，增删不生效，查询返回 `0`。人物数据不可用、恢复中或有高版本写锁时也不增删加成。
 
 ```csharp
 AccessoryAPI.addSlotBonus(actor, "mymod.ring", "mymod.quest", 1);
@@ -179,7 +187,11 @@ NML 优先读取有效的贴图 `.meta`，否则从贴图目录向上查找最�
 
 默认提示展示 `base_stats`、耐久和佩戴限制等信息。设置 `AccessoryAsset.tooltip_stats` 后，由委托替换属性区；委托异常时回退默认显示。
 
+人物页、饰品编辑器和城市仓库共用以下尺寸设置，单位为游戏 UI 单位。宽高可以单独设置，不依赖 `tooltip_stats`。省略或设为非正值时，宽度沿用原版，高度随内容变化。`tooltip_height` 是最小高度，长文本换行后可继续撑高窗口。
+
 ```csharp
+asset.tooltip_width = 180f;
+asset.tooltip_height = 140f;
 asset.tooltip_stats = (tip, definition, durability, wornCount, storedCount) =>
 {
     string value = durability < 0 ? "无限" : durability + "/" + definition.durability;
@@ -195,7 +207,7 @@ asset.tooltip_stats = (tip, definition, durability, wornCount, storedCount) =>
 
 | 回调 | 执行时机及返回值 |
 | --- | --- |
-| `action_attack_target` | 攻击目标时。返回 `false` 取消攻击并停止后续饰品攻击回调。 |
+| `action_attack_target` | 返回 `false` 取消对当前目标的攻击并停止本次饰品分发，保留原版特质动作。返回原版 `Continue`，不计命中、不消耗命中名额，仍可检查其他目标。 |
 | `action_get_hit` | 原版减伤前。可修改 `ref float pDamage`；返回 `false` 取消伤害并停止后续饰品受击回调，保留原版受击流程。 |
 | `action_heal` | 回血前。可修改 `ref float pHealAmount`；抛错或写入非有限值时仅撤销该件的修改。返回 `false` 取消回血并停止分发。最终按非负整数截断，并限制上限以避免加法溢出。 |
 | `action_before_death` | `Actor.checkCallbacksOnDeath` 执行前。返回 `false` 拦截此次濒死反应，生命值至少恢复到 1。 |

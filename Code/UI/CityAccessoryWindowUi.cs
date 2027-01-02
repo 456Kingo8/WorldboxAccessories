@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace WorldboxAccessories
@@ -466,7 +467,7 @@ namespace WorldboxAccessories
         {
             try
             {
-                CaptureCurrentOrder();
+                // 刷新只从库存重建，绝不把上一座城市的格子写回当前城市。
                 ClearSections();
                 if (city == null)
                 {
@@ -552,49 +553,6 @@ namespace WorldboxAccessories
 
             types.Clear();
             types.AddRange(sorted);
-        }
-
-        /// <summary>拖拽由 DraggableLayoutElement（凹槽自带）完成；刷新前捕获当前视觉顺序并写回仓库。</summary>
-        private void CaptureCurrentOrder()
-        {
-            if (city == null)
-            {
-                return;
-            }
-
-            for (int s = 0; s < _sections.Count; s++)
-            {
-                GameObject section = _sections[s];
-                if (section == null || !section.name.StartsWith("AccessoryTypeSlot_"))
-                {
-                    continue;
-                }
-
-                string typeId = section.name.Substring("AccessoryTypeSlot_".Length);
-                Transform grid = section.transform.Find("Items");
-                if (grid == null)
-                {
-                    continue;
-                }
-
-                List<long> order = new List<long>();
-                for (int i = 0; i < grid.childCount; i++)
-                {
-                    Transform child = grid.GetChild(i);
-                    if (child != null && child.name.StartsWith("AccessorySlot_"))
-                    {
-                        if (long.TryParse(child.name.Substring("AccessorySlot_".Length), out long uid))
-                        {
-                            order.Add(uid);
-                        }
-                    }
-                }
-
-                if (order.Count > 1)
-                {
-                    CityAccessoryStorage.ApplyOrder(city, typeId, order);
-                }
-            }
         }
 
         private void ClearSections()
@@ -767,6 +725,38 @@ namespace WorldboxAccessories
             canvasGroup.blocksRaycasts = true;
             canvasGroup.interactable = true;
             cell.AddComponent<DraggableLayoutElement>();
+            var order = cell.AddComponent<CityAccessoryOrderCell>();
+            order.page = this;
+            order.city = city;
+            order.cityId = city.data.id;
+            order.typeId = typeId;
+            order.uid = item.uid;
+        }
+    }
+
+    // 原版拖拽只改变同级节点顺序。松手即提交当前分组，不等下一次窗口刷新。
+    internal sealed class CityAccessoryOrderCell : MonoBehaviour, IEndDragHandler
+    {
+        internal CityAccessoryWarehousePage page;
+        internal City city;
+        internal long cityId;
+        internal string typeId;
+        internal long uid;
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (!isActiveAndEnabled || page == null || city == null || city.data == null
+                || city.data.id != cityId || !ReferenceEquals(page.city, city)) return;
+
+            Transform grid = transform.parent;
+            if (grid == null || grid.childCount < 2) return;
+            var order = new List<long>(grid.childCount);
+            for (int i = 0; i < grid.childCount; i++)
+            {
+                var cell = grid.GetChild(i).GetComponent<CityAccessoryOrderCell>();
+                if (cell != null && ReferenceEquals(cell.city, city) && cell.typeId == typeId) order.Add(cell.uid);
+            }
+            CityAccessoryStorage.ApplyOrder(city, typeId, order);
         }
     }
 }

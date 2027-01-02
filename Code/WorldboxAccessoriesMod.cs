@@ -24,6 +24,7 @@ namespace WorldboxAccessories
         [Hotfixable]
         public void Reload()
         {
+            AccessoryAPI.IsReady = false;
             // 幂等：确保注册表存在，补丁先卸载再重打，不重复挂事件
             AccessoryRegistries.EnsureInitialized();
             AccessoryPatches.Reload();

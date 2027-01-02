@@ -8,7 +8,7 @@ namespace WorldboxAccessories
     /// </summary>
     public static class AccessoryAPI
     {
-        public const string VERSION = "0.2.1";
+        public const string VERSION = "0.2.2";
 
         /// <summary>语义化版本号。</summary>
         public static string ApiVersion
@@ -19,7 +19,7 @@ namespace WorldboxAccessories
         /// <summary>注册表与补丁初始化完成后为 true。</summary>
         public static bool IsReady { get; internal set; }
 
-        /// <summary>饰品佩戴成功后触发（按订阅顺序逐个隔离异常）。</summary>
+        /// <summary>局部佩戴动作完成后、最终写入前通知。按订阅顺序隔离异常；不代表交接已保存。</summary>
         public static event Action<Accessory> OnAccessoryEquipped;
 
         /// <summary>饰品卸下完成后触发（wearer 仍可读，随后置 null）。</summary>
@@ -62,21 +62,7 @@ namespace WorldboxAccessories
         /// <summary>只判定 can_wear 委托（null 视为 true），不含槽位判定；异常视为不可佩戴。</summary>
         public static bool canWear(Actor actor, string assetId)
         {
-            AccessoryAsset asset = AccessoryAssetLibrary.instance.get(assetId);
-            if (asset == null || actor == null)
-            {
-                return false;
-            }
-
-            try
-            {
-                return asset.can_wear == null || asset.can_wear(actor, asset);
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("can_wear failed (asset=" + asset.id + ", actor=" + actor.data.id + "): " + e);
-                return false;
-            }
+            return AccessoryDispatch.CanWearSafe(actor, AccessoryAssetLibrary.instance.get(assetId));
         }
 
         /// <summary>资产不存在或 can_craft 为 null 时返回 false；异常视为不可打造。</summary>
@@ -94,48 +80,37 @@ namespace WorldboxAccessories
             }
             catch (Exception e)
             {
-                ModLog.Error("can_craft failed (asset=" + asset.id + ", actor=" + actor.data.id + "): " + e);
+                ModLog.Error("can_craft failed (asset=" + asset.id + ", actor=" + (actor.data?.id ?? 0L) + "): " + e);
                 return false;
             }
         }
 
         public static IReadOnlyList<AccessoryAsset> getWearableAccessories(Actor actor)
         {
-            List<AccessoryAsset> result = new List<AccessoryAsset>();
-            if (actor == null)
-            {
-                return result;
-            }
-
-            IReadOnlyList<AccessoryAsset> all = AccessoryAssetLibrary.instance.getAll();
-            for (int i = 0; i < all.Count; i++)
-            {
-                if (canWear(actor, all[i].id))
-                {
-                    result.Add(all[i]);
-                }
-            }
-
-            return result;
+            return FilterAccessories(actor, canWear);
         }
 
         public static IReadOnlyList<AccessoryAsset> getCraftableAccessories(Actor actor)
         {
-            List<AccessoryAsset> result = new List<AccessoryAsset>();
-            if (actor == null)
-            {
-                return result;
-            }
+            return FilterAccessories(actor, canCraft);
+        }
 
-            IReadOnlyList<AccessoryAsset> all = AccessoryAssetLibrary.instance.getAll();
-            for (int i = 0; i < all.Count; i++)
+        private static IReadOnlyList<AccessoryAsset> FilterAccessories(Actor actor, Func<Actor, string, bool> check)
+        {
+            List<AccessoryAsset> result = new List<AccessoryAsset>();
+            if (actor == null) return result;
+
+            // 条件回调可能增删定义。只检查查询开始时的候选，排除期间被撤销或替换的定义。
+            AccessoryAssetLibrary library = AccessoryAssetLibrary.instance;
+            foreach (AccessoryAsset asset in library.getArray())
             {
-                if (canCraft(actor, all[i].id))
+                if (ReferenceEquals(library.get(asset.id), asset) && check(actor, asset.id))
                 {
-                    result.Add(all[i]);
+                    result.Add(asset);
                 }
             }
 
+            result.RemoveAll(asset => !ReferenceEquals(library.get(asset.id), asset));
             return result;
         }
 
@@ -161,7 +136,8 @@ namespace WorldboxAccessories
                 return;
             }
 
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor, true);
+            if (!AccessoryPersistence.CanReceive(actor)) return;
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, true);
             comp.SetBonus(typeId, sourceKey, delta);
             AccessoryPersistence.Save(actor);
             AccessoryUi.RefreshAll();
@@ -171,7 +147,8 @@ namespace WorldboxAccessories
         {
             if (actor == null || string.IsNullOrEmpty(sourceKey) || !AccessoryTypeAssetLibrary.instance.contains(typeId)) return;
 
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
+            if (!AccessoryPersistence.CanReceive(actor)) return;
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
             if (comp == null || comp.GetBonus(typeId, sourceKey) == 0) return;
 
             comp.SetBonus(typeId, sourceKey, 0);

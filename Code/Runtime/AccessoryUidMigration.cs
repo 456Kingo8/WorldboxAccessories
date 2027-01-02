@@ -8,11 +8,6 @@ namespace WorldboxAccessories
     /// <summary>读图时预留人物、封存和仓库编号。只暂存需要改号的扩展串，不创建运行期组件。</summary>
     internal static class AccessoryUidMigration
     {
-        private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
-        {
-            DateParseHandling = DateParseHandling.None
-        };
-
         internal static void Prepare(SavedMap map)
         {
             if (map == null) return;
@@ -41,7 +36,7 @@ namespace WorldboxAccessories
 
             try
             {
-                var root = JsonConvert.DeserializeObject<JObject>(json, Settings);
+                var root = JsonConvert.DeserializeObject<JObject>(json, AccessoryPersistence.ReadSettings);
                 int version = root.Value<int?>("version") ?? 0;
                 if (version > (city ? CityAccessoryStorage.CURRENT_VERSION : AccessoryPersistence.CURRENT_VERSION)) return;
                 if (!city) AccessoryRuntime.EnsureUidCounter(root.Value<long?>("next_uid") ?? 1);
@@ -68,8 +63,9 @@ namespace WorldboxAccessories
 
                 if (conflicts == null) return;
                 // 只迁移原恢复逻辑能读取的数据；损坏串仍由原路径备份。
-                if (city) root.ToObject<CityAccessorySaveData>();
-                else root.ToObject<AccessorySaveData>();
+                var reader = JsonSerializer.CreateDefault(AccessoryPersistence.ReadSettings);
+                if (city) root.ToObject<CityAccessorySaveData>(reader);
+                else root.ToObject<AccessorySaveData>(reader);
                 repairs.Add(() => Repair(owner, key, json, root, conflicts, copies));
             }
             catch (Exception e)
