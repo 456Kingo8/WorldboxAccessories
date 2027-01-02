@@ -35,7 +35,17 @@ namespace WorldboxAccessories
 
         private int _cacheVersion = -1;
 
-        internal double last_tick_time = -1;
+        internal double next_periodic_time;
+
+        // 只在原人物的 die 调用期间保留；嵌套销毁不能覆盖攻击者或提前转交饰品。
+        internal sealed class DeathContext
+        {
+            internal long actorId;
+            internal BaseSimObject killer;
+            internal bool confirmed;
+        }
+
+        internal DeathContext death;
 
         internal AccessoryComponent(Actor pActor)
         {
@@ -148,6 +158,12 @@ namespace WorldboxAccessories
             return true;
         }
 
+        internal bool Owns(Accessory accessory)
+        {
+            return accessory.is_equipped && ReferenceEquals(accessory.wearer, actor)
+                && ReferenceEquals(AccessoryRuntime.GetComponentRaw(actor, false), this) && Contains(accessory);
+        }
+
         internal bool Contains(Accessory accessory)
         {
             if (accessory == null)
@@ -161,14 +177,14 @@ namespace WorldboxAccessories
                 && ReferenceEquals(current, accessory);
         }
 
-        internal bool Remove(Accessory accessory)
+        internal bool Remove(Accessory accessory, string placedType = null)
         {
             if (accessory == null)
             {
                 return false;
             }
 
-            SortedDictionary<int, Accessory> map = GetSlotMap(accessory.type_id);
+            SortedDictionary<int, Accessory> map = GetSlotMap(placedType ?? accessory.type_id);
             if (map == null || !map.TryGetValue(accessory.slot, out Accessory current) || !ReferenceEquals(current, accessory))
             {
                 return false;
@@ -229,6 +245,7 @@ namespace WorldboxAccessories
         internal void InvalidateCache()
         {
             _renderSnapshot = null;
+            next_periodic_time = 0;
             _cache.Clear();
             _cacheVersion = -1;
         }
@@ -354,7 +371,8 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            if (targetSlot < 0)
+            // 定义的 type 可能在佩戴后被改写，不能误删另一种类的同号槽。
+            if (targetSlot < 0 || !Contains(accessory))
             {
                 return false;
             }
@@ -365,17 +383,12 @@ namespace WorldboxAccessories
             }
 
             SortedDictionary<int, Accessory> map = GetSlotMap(accessory.type_id);
-            if (map == null || map.ContainsKey(targetSlot))
+            if (map.ContainsKey(targetSlot) || targetSlot >= GetMaxSlots(accessory.type_id))
             {
                 return false;
             }
 
-            if (targetSlot >= GetMaxSlots(accessory.type_id))
-            {
-                return false;
-            }
-
-            map.Remove(accessory.slot);
+            if (!map.Remove(accessory.slot)) return false;
             accessory.slot = targetSlot;
             map[targetSlot] = accessory;
             InvalidateCache();

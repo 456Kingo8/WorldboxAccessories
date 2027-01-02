@@ -1,7 +1,7 @@
 {
     "name": "WorldboxAccessories",
     "author": "456Kingo8(ver.AI)",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "为其他模组提供通用的饰品 API：\n注册饰品种类与定义，佩戴到生物身上，支持事件回调、属性加成、耐久、死亡掉落与城市饰品仓库（击杀者优先佩戴、城市仓库存储与分配）、配方数据、饰品栏位 UI 与编辑器。",
     "GUID": "WorldboxAccessories",
     "iconPath": "icon.png",

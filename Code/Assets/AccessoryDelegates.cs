@@ -7,8 +7,10 @@ namespace WorldboxAccessories
 
     public delegate bool AccessoryCraftCheck(Actor pActor, AccessoryAsset pAsset);
 
+    /// <summary>原版濒死反应前执行；返回 false 请求免死。</summary>
     public delegate bool AccessoryBeforeDeathAction(BaseSimObject pSelf, WorldTile pTile);
 
+    /// <summary>原佩戴者已由活变死、饰品尚未掉落时通知。返回值不影响死亡或后续通知。</summary>
     public delegate bool AccessoryDeathAction(BaseSimObject pSelf, WorldTile pTile);
 
     /// <summary>原版减伤前修改本次伤害；返回 false 取消伤害并短路后续饰品。</summary>

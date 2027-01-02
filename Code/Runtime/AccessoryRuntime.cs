@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace WorldboxAccessories
@@ -11,6 +12,9 @@ namespace WorldboxAccessories
             new ConditionalWeakTable<Actor, AccessoryComponent>();
 
         private static long _nextUid = 1;
+        // 为异常旧档保留足够的连续分配空间；极大编号单独避让，不把计数器推到溢出边界。
+        private const long HighUid = long.MaxValue - int.MaxValue;
+        private static HashSet<long> _highUids;
         private static int _definitionVersion;
 
         /// <summary>定义（资产/种类/分组）变更版本号，用于分发缓存失效。</summary>
@@ -26,18 +30,28 @@ namespace WorldboxAccessories
 
         internal static long NextUid()
         {
-            return _nextUid++;
+            long uid = PeekNextUid();
+            _nextUid = checked(uid + 1);
+            return uid;
         }
 
         internal static long PeekNextUid()
         {
+            while (_highUids != null && _highUids.Contains(_nextUid)) _nextUid = checked(_nextUid + 1);
             return _nextUid;
         }
 
-        /// <summary>读档恢复时把 uid 计数器抬到存档值以上。</summary>
+        internal static void ClearUidReservations() => _highUids = null;
+
+        internal static void ReserveUid(long uid)
+        {
+            if (uid >= HighUid) (_highUids ??= new HashSet<long>()).Add(uid);
+            else EnsureUidCounter(uid + 1);
+        }
+
         internal static void EnsureUidCounter(long pValue)
         {
-            if (pValue > _nextUid)
+            if (pValue > _nextUid && pValue <= HighUid)
             {
                 _nextUid = pValue;
             }

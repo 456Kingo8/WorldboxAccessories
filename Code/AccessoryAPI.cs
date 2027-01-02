@@ -8,7 +8,7 @@ namespace WorldboxAccessories
     /// </summary>
     public static class AccessoryAPI
     {
-        public const string VERSION = "0.2.0";
+        public const string VERSION = "0.2.1";
 
         /// <summary>语义化版本号。</summary>
         public static string ApiVersion
@@ -149,9 +149,15 @@ namespace WorldboxAccessories
                 return;
             }
 
-            if (AccessoryTypeAssetLibrary.instance.get(typeId) == null)
+            if (!AccessoryTypeAssetLibrary.instance.contains(typeId))
             {
                 ModLog.Warning("addSlotBonus: unknown type '" + typeId + "'");
+                return;
+            }
+
+            if (delta == 0)
+            {
+                removeSlotBonus(actor, typeId, sourceKey);
                 return;
             }
 
@@ -163,30 +169,26 @@ namespace WorldboxAccessories
 
         public static void removeSlotBonus(Actor actor, string typeId, string sourceKey)
         {
-            if (actor == null || string.IsNullOrEmpty(sourceKey))
-            {
-                return;
-            }
+            if (actor == null || string.IsNullOrEmpty(sourceKey) || !AccessoryTypeAssetLibrary.instance.contains(typeId)) return;
 
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp != null)
-            {
-                comp.SetBonus(typeId, sourceKey, 0);
-                AccessoryPersistence.Save(actor);
-                AccessoryUi.RefreshAll();
-            }
+            if (comp == null || comp.GetBonus(typeId, sourceKey) == 0) return;
+
+            comp.SetBonus(typeId, sourceKey, 0);
+            AccessoryPersistence.Save(actor);
+            AccessoryUi.RefreshAll();
         }
 
         public static int getSlotBonus(Actor actor, string typeId, string sourceKey)
         {
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            return comp != null ? comp.GetBonus(typeId, sourceKey) : 0;
+            if (actor == null || string.IsNullOrEmpty(sourceKey) || !AccessoryTypeAssetLibrary.instance.contains(typeId)) return 0;
+            return AccessoryRuntime.GetComponent(actor)?.GetBonus(typeId, sourceKey) ?? 0;
         }
 
         public static int getSlotBonusTotal(Actor actor, string typeId)
         {
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            return comp != null ? comp.GetBonusTotal(typeId) : 0;
+            if (actor == null || !AccessoryTypeAssetLibrary.instance.contains(typeId)) return 0;
+            return AccessoryRuntime.GetComponent(actor)?.GetBonusTotal(typeId) ?? 0;
         }
 
         // ---------- 封存记录管理 ----------
@@ -211,7 +213,7 @@ namespace WorldboxAccessories
 
         // ---------- 全局事件派发 ----------
 
-        internal static void RaiseEquipped(Accessory accessory)
+        internal static void RaiseEquipped(Accessory accessory, Func<bool> stillEquipped)
         {
             Action<Accessory> handlers = OnAccessoryEquipped;
             Actor wearer = accessory?.wearer;
@@ -225,6 +227,8 @@ namespace WorldboxAccessories
             Delegate[] list = handlers.GetInvocationList();
             for (int i = 0; i < list.Length; i++)
             {
+                // 刷新或前一个订阅者可能已使本次佩戴失效。
+                if (!stillEquipped()) return;
                 try
                 {
                     ((Action<Accessory>)list[i])(accessory);

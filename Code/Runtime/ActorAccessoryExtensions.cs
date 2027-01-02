@@ -38,9 +38,19 @@ namespace WorldboxAccessories
             return TryAddInternal(actor, assetId, slot, out result);
         }
 
-        private static AccessoryEquipResult TryAddInternal(Actor actor, string assetId, int? explicitSlot, out Accessory result)
+        internal static AccessoryEquipResult TryAddInternal(Actor actor, string assetId, int? explicitSlot,
+            out Accessory result, StoredAccessory stored = null)
         {
-            result = null;
+            // 回调可能复用调用方的 out 变量。只在本次操作结束后写回，不能用它判断是否提交。
+            var status = TryEquipCore(actor, assetId, explicitSlot, stored, out Accessory committed);
+            result = committed;
+            return status;
+        }
+
+        private static AccessoryEquipResult TryEquipCore(Actor actor, string assetId, int? explicitSlot,
+            StoredAccessory stored, out Accessory committed)
+        {
+            committed = null;
 
             AccessoryAsset asset = AccessoryAssetLibrary.instance.get(assetId);
             if (asset == null)
@@ -57,6 +67,11 @@ namespace WorldboxAccessories
             if (typeAsset == null)
             {
                 return AccessoryEquipResult.InvalidType;
+            }
+
+            if (!AccessoryPersistence.CanReceive(actor))
+            {
+                return AccessoryEquipResult.SaveLocked;
             }
 
             if (!AccessoryDispatch.CanWearSafe(actor, asset))
@@ -82,7 +97,13 @@ namespace WorldboxAccessories
                 }
             }
 
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor, true);
+            // can_wear 可触发延迟读档。复核后直接使用已恢复的组件，不能在建组件时才发现写锁。
+            if (!AccessoryPersistence.CanReceive(actor))
+            {
+                return AccessoryEquipResult.SaveLocked;
+            }
+
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, true);
             int slot;
             if (explicitSlot.HasValue)
             {
@@ -107,51 +128,92 @@ namespace WorldboxAccessories
                 }
             }
 
-            Accessory accessory = new Accessory(asset, AccessoryRuntime.NextUid(), actor, slot);
+            string placedType = asset.type;
+            Accessory accessory = stored == null
+                ? new Accessory(asset, AccessoryRuntime.NextUid(), actor, slot)
+                : stored.CreateInstance(asset, actor, slot);
             if (!comp.Place(accessory))
             {
                 return AccessoryEquipResult.SlotOccupied;
             }
 
-            actor.setStatsDirty();
-            result = accessory;
-            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
-            AccessoryDispatch.DispatchOnEquip(accessory, actor);
-            AccessoryAPI.RaiseEquipped(accessory);
-            AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
-            AccessoryPersistence.Save(actor);
-            return AccessoryEquipResult.Success;
+            // 回调可操作其他饰品，甚至移除定义或释放人物。只认当前组件内的原实例。
+            bool StillEquipped() => comp.Owns(accessory) && actor.data != null && actor.isAlive()
+                && ReferenceEquals(AccessoryAssetLibrary.instance.get(assetId), asset)
+                && AccessoryTypeAssetLibrary.instance.contains(placedType);
+
+            accessory.equipping = true;
+            try
+            {
+                actor.setStatsDirty();
+                VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
+                AccessoryDispatch.DispatchOnEquip(accessory, actor);
+                if (!StillEquipped()) return AccessoryEquipResult.EquipInterrupted;
+
+                AccessoryAPI.RaiseEquipped(accessory, StillEquipped);
+                if (!StillEquipped()) return AccessoryEquipResult.EquipInterrupted;
+                AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
+                if (!StillEquipped()) return AccessoryEquipResult.EquipInterrupted;
+
+                AccessoryPersistence.Save(actor, accessory);
+                committed = accessory;
+                return AccessoryEquipResult.Success;
+            }
+            finally
+            {
+                accessory.equipping = false;
+                if (committed == null)
+                {
+                    // 临时件不参与嵌套保存，回滚时也只撤销这一件。
+                    comp.Remove(accessory, placedType);
+                    accessory.is_equipped = false;
+                    accessory.wearer = null;
+                    if (actor.data != null && ReferenceEquals(AccessoryRuntime.GetComponentRaw(actor, false), comp))
+                    {
+                        actor.setStatsDirty();
+                        if (actor.isAlive())
+                        {
+                            AccessoryUi.RefreshStats(actor);
+                            AccessoryUi.RefreshForActor(actor);
+                        }
+                        AccessoryPersistence.Save(actor);
+                    }
+                }
+            }
         }
 
         // ---------- 卸下 ----------
 
         public static bool removeAccessory(this Actor actor, Accessory accessory)
         {
-            if (actor == null || accessory == null)
+            if (actor == null || accessory == null || accessory.equipping || accessory.unequipping)
             {
                 return false;
             }
 
             AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp == null || !comp.Contains(accessory))
+            if (comp == null || !comp.Owns(accessory)) return false;
+
+            accessory.unequipping = true;
+            try
             {
-                return false;
+                VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
+                // 保留旧槽供回调读取；联动卸下其他饰品不受影响。
+                AccessoryDispatch.DispatchOnUnequip(accessory, actor);
+                if (!comp.Owns(accessory) || !comp.Remove(accessory)) return false;
+
+                accessory.is_equipped = false;
+                actor.setStatsDirty();
+                AccessoryAPI.RaiseUnequipped(accessory);
+                AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
+                AccessoryPersistence.Save(actor);
+                return true;
             }
-
-            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(actor);
-
-            // 卸下回调执行时实例与槽位仍可读
-            AccessoryDispatch.DispatchOnUnequip(accessory, actor);
-
-            comp.Remove(accessory);
-            actor.setStatsDirty();
-            accessory.is_equipped = false;
-
-            AccessoryAPI.RaiseUnequipped(accessory);
-            AccessoryUi.RefreshVanillaContainers(actor, vanillaState);
-            accessory.wearer = null;
-            AccessoryPersistence.Save(actor);
-            return true;
+            finally
+            {
+                if (!accessory.is_equipped) accessory.wearer = null;
+                accessory.unequipping = false;
+            }
         }
 
         public static bool removeAccessory(this Actor actor, string assetId)

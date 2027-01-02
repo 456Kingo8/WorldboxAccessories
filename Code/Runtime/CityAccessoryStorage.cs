@@ -37,7 +37,7 @@ namespace WorldboxAccessories
     {
         internal const string DATA_KEY = "worldboxaccessories.city_accessories";
         internal const string BROKEN_KEY = DATA_KEY + ".broken";
-        private const int CURRENT_VERSION = 1;
+        internal const int CURRENT_VERSION = 1;
 
         private static ConditionalWeakTable<City, CityAccessoryState> _states =
             new ConditionalWeakTable<City, CityAccessoryState>();
@@ -95,9 +95,9 @@ namespace WorldboxAccessories
 
                 if (version > CURRENT_VERSION)
                 {
+                    state.locked = true;
                     ModLog.Warning("unsupported city accessory data version " + version + " on city "
                         + city.data.id + ", data preserved");
-                    state.locked = true;
                     return;
                 }
 
@@ -127,6 +127,7 @@ namespace WorldboxAccessories
                         continue;
                     }
 
+                    AccessoryRuntime.ReserveUid(entry.uid);
                     state.accessories.Add(new StoredAccessory
                     {
                         uid = entry.uid,
@@ -347,6 +348,16 @@ namespace WorldboxAccessories
                 return false;
             }
 
+            AccessoryRuntime.ReserveUid(item.uid);
+            for (int i = 0; i < state.accessories.Count; i++)
+            {
+                if (state.accessories[i].uid != item.uid) continue;
+                long previous = item.uid;
+                item.uid = AccessoryRuntime.NextUid();
+                ModLog.Warning("饰品入库时编号冲突，已改号：" + previous + " -> " + item.uid);
+                break;
+            }
+
             state.accessories.Add(item);
             Save(city);
             ModLog.Info("accessory stored in city warehouse (city=" + (city.data != null ? city.data.id.ToString() : "?")
@@ -373,17 +384,19 @@ namespace WorldboxAccessories
 
             EnsureLoaded(city);
             CityAccessoryState state = GetState(city);
-            if (state.locked || state.accessories.Count == 0)
+            if (state.locked || state.accessories.Count == 0 || !AccessoryPersistence.CanReceive(actor))
             {
                 return false;
             }
 
             for (int i = 0; i < state.accessories.Count; i++)
             {
+                int before = state.accessories.Count;
                 StoredAccessory item = state.accessories[i];
                 if (AccessoryDropService.TryEquipStored(actor, item, "city"))
                 {
-                    state.accessories.RemoveAt(i);
+                    // 回调中其他库存可能已被领取或重排，旧下标不再可靠。
+                    state.accessories.Remove(item);
                     Save(city);
                     ModLog.Info("city distributed accessory (city=" + (city.data != null ? city.data.id.ToString() : "?")
                         + ", asset=" + item.asset_id + ", uid=" + item.uid
@@ -391,6 +404,9 @@ namespace WorldboxAccessories
                     CityAccessoryWindowUi.RefreshForCity(city);
                     return true;
                 }
+
+                // 本件在尝试期间不会被嵌套领取，但前面的件可能已出库。仅在库存缩小时重新定位。
+                if (state.accessories.Count < before) i = state.accessories.IndexOf(item);
             }
 
             return false;

@@ -50,7 +50,7 @@ namespace WorldboxAccessories
 
         public bool Equals(AccessoryType other)
         {
-            return other != null && _id == other._id;
+            return other is not null && _id == other._id;
         }
 
         public override bool Equals(object obj)
@@ -70,17 +70,7 @@ namespace WorldboxAccessories
 
         public static bool operator ==(AccessoryType a, AccessoryType b)
         {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
-
-            if (a == null || b == null)
-            {
-                return false;
-            }
-
-            return a.Equals(b);
+            return ReferenceEquals(a, b) || (a is not null && a.Equals(b));
         }
 
         public static bool operator !=(AccessoryType a, AccessoryType b)

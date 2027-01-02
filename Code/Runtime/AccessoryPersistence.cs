@@ -6,6 +6,38 @@ using Newtonsoft.Json.Linq;
 
 namespace WorldboxAccessories
 {
+    /// <summary>掉落和仓库的待转交快照。接收成功前不改写源数据。</summary>
+    internal sealed class StoredAccessory
+    {
+        internal bool transferring;
+        internal long uid;
+        internal string asset_id;
+        internal int durability = -1;
+        internal Dictionary<string, string> data = new Dictionary<string, string>();
+
+        internal Accessory CreateInstance(AccessoryAsset asset, Actor actor, int slot)
+        {
+            AccessoryRuntime.ReserveUid(uid);
+            long receivedUid = uid;
+            if (AccessoryPersistence.HasRuntimeUid(actor, uid))
+            {
+                receivedUid = AccessoryRuntime.NextUid();
+                ModLog.Warning("饰品转入时编号冲突，已改号：" + uid + " -> " + receivedUid);
+            }
+
+            Accessory acc = new Accessory(asset, receivedUid, actor, slot);
+            acc.RestoreDurability(durability);
+            if (data != null)
+            {
+                foreach (var kv in data)
+                {
+                    if (kv.Key != null && kv.Value != null) acc.custom_data[kv.Key] = kv.Value;
+                }
+            }
+            return acc;
+        }
+    }
+
     internal sealed class SealedAccessory
     {
         internal long uid;
@@ -17,6 +49,7 @@ namespace WorldboxAccessories
 
     internal sealed class AccessorySaveEntry
     {
+        [JsonIgnore] internal Accessory source;
         [JsonProperty("uid")] public long uid;
         [JsonProperty("asset")] public string asset;
         [JsonProperty("slot")] public int slot;
@@ -119,6 +152,14 @@ namespace WorldboxAccessories
 
         // ---------- 读档恢复 ----------
 
+        internal static bool CanReceive(Actor actor)
+        {
+            // 首次访问也必须先识别未来格式，不能先建组件把未读数据标成已恢复。
+            if (actor == null || actor.data == null || _recovering) return false;
+            EnsureRestored(actor);
+            return !GetState(actor).locked;
+        }
+
         internal static void EnsureRestored(Actor actor)
         {
             if (actor == null || actor.data == null || _recovering)
@@ -159,9 +200,9 @@ namespace WorldboxAccessories
 
                 if (version > CURRENT_VERSION)
                 {
-                    // 高版本：不解析不修改，原样保留
-                    ModLog.Warning("unsupported accessory data version " + version + " on actor " + actor.data.id + ", data preserved");
+                    // 先上锁，避免同步日志监听器重入发放时覆盖原串。
                     state.locked = true;
+                    ModLog.Warning("unsupported accessory data version " + version + " on actor " + actor.data.id + ", data preserved");
                     return;
                 }
 
@@ -231,7 +272,7 @@ namespace WorldboxAccessories
                             continue;
                         }
 
-                        AccessoryRuntime.EnsureUidCounter(entry.uid + 1);
+                        AccessoryRuntime.ReserveUid(entry.uid);
                         if (HasRuntimeUid(actor, entry.uid))
                         {
                             ModLog.Warning("skip accessory entry with existing uid " + entry.uid + " on actor " + actor.data.id);
@@ -288,7 +329,7 @@ namespace WorldboxAccessories
                             continue;
                         }
 
-                        AccessoryRuntime.EnsureUidCounter(entry.uid + 1);
+                        AccessoryRuntime.ReserveUid(entry.uid);
                         if (comp == null)
                         {
                             comp = AccessoryRuntime.GetComponentRaw(actor, true);
@@ -313,7 +354,7 @@ namespace WorldboxAccessories
             }
         }
 
-        private static bool HasRuntimeUid(Actor actor, long uid)
+        internal static bool HasRuntimeUid(Actor actor, long uid)
         {
             AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
             if (comp == null)
@@ -321,7 +362,7 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            List<Accessory> all = comp.AllAccessories();
+            var all = comp.RenderSnapshot;
             for (int i = 0; i < all.Count; i++)
             {
                 if (all[i].uid == uid)
@@ -380,12 +421,32 @@ namespace WorldboxAccessories
                 }
             }
 
+            if (acc.custom_data.Count > 0)
+            {
+                // 旧档中被过滤的空值不应让未修改的实例在首次存图时被重写。
+                acc.SavedCustomData = acc.custom_data.Count == entry.data.Count
+                    ? entry.data : new Dictionary<string, string>(acc.custom_data);
+            }
             return acc;
         }
 
         // ---------- 存档 ----------
 
-        internal static void Save(Actor actor)
+        internal static void FlushCustomData(Actor actor)
+        {
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
+            if (comp == null || _recovering) return;
+
+            var all = comp.RenderSnapshot;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!all[i].HasCustomDataChanges()) continue;
+                Save(actor);
+                return;
+            }
+        }
+
+        internal static void Save(Actor actor, Accessory committing = null)
         {
             if (actor == null || actor.data == null || _recovering)
             {
@@ -413,13 +474,15 @@ namespace WorldboxAccessories
                 for (int i = 0; i < all.Count; i++)
                 {
                     Accessory acc = all[i];
-                    if (!acc.is_equipped || acc.asset == null)
+                    // 佩戴回调可能嵌套保存；只有通过最终归属检查的这件才可随已佩戴件写入。
+                    if (!acc.is_equipped || acc.asset == null || (acc.equipping && !ReferenceEquals(acc, committing)))
                     {
                         continue;
                     }
 
                     data.accessories.Add(new AccessorySaveEntry
                     {
+                        source = acc,
                         uid = acc.uid,
                         asset = acc.asset.id,
                         slot = acc.slot,
@@ -470,6 +533,11 @@ namespace WorldboxAccessories
             try
             {
                 actor.data.set(DATA_KEY, JsonConvert.SerializeObject(data, Formatting.None));
+                // 复用本次序列化的字典副本；写入失败则沿用旧快照，下次存图仍能重试。
+                foreach (var entry in data.accessories)
+                {
+                    entry.source.SavedCustomData = entry.data.Count == 0 ? null : entry.data;
+                }
             }
             catch (Exception e)
             {
@@ -597,7 +665,8 @@ namespace WorldboxAccessories
             for (int i = 0; i < all.Count; i++)
             {
                 Accessory acc = all[i];
-                if (acc.asset == null)
+                // 尚未完成的佩戴由外层回滚，不能再保留一份封存副本。
+                if (acc.equipping || acc.asset == null)
                 {
                     continue;
                 }

@@ -2,15 +2,6 @@ using System.Collections.Generic;
 
 namespace WorldboxAccessories
 {
-    /// <summary>掉落/仓库中待分配的饰品数据快照（保留 uid、耐久与 custom_data）。</summary>
-    internal sealed class StoredAccessory
-    {
-        internal long uid;
-        internal string asset_id;
-        internal int durability = -1;
-        internal Dictionary<string, string> data = new Dictionary<string, string>();
-    }
-
     /// <summary>
     /// 饰品死亡掉落：
     /// 1. 击杀者存活时优先尝试佩戴（遵循 can_wear、槽位与最大佩戴数校验）；
@@ -36,71 +27,24 @@ namespace WorldboxAccessories
         /// </summary>
         internal static bool TryEquipStored(Actor target, StoredAccessory item, string source)
         {
-            if (target == null || !target.isAlive() || item == null || string.IsNullOrEmpty(item.asset_id))
+            if (item == null || item.transferring) return false;
+
+            // 回调可能再次触发城市发放；只跳过本件，不阻塞同库的其他件。
+            item.transferring = true;
+            try
             {
-                return false;
-            }
+                var result = ActorAccessoryExtensions.TryAddInternal(target, item.asset_id, null, out Accessory acc, item);
+                if (result != AccessoryEquipResult.Success) return false;
 
-            AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
-            if (asset == null || AccessoryTypeAssetLibrary.instance.get(asset.type) == null)
+                item.uid = acc.uid;
+                ModLog.Info("accessory equipped (source=" + source + ", asset=" + item.asset_id + ", uid=" + acc.uid
+                    + ", actor=" + target.data.id + ")");
+                return true;
+            }
+            finally
             {
-                return false;
+                item.transferring = false;
             }
-
-            if (!AccessoryDispatch.CanWearSafe(target, asset))
-            {
-                return false;
-            }
-
-            if (asset.max_repeat_count >= 0)
-            {
-                int currentCount = 0;
-                IReadOnlyList<Accessory> existing = target.getAccessories(asset.type);
-                for (int i = 0; i < existing.Count; i++)
-                {
-                    if (existing[i].asset != null && existing[i].asset.id == asset.id)
-                    {
-                        currentCount++;
-                    }
-                }
-
-                if (currentCount >= asset.max_repeat_count)
-                {
-                    return false;
-                }
-            }
-
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(target, true);
-            int slot = comp.FindFreeSlot(asset.type);
-            if (slot < 0)
-            {
-                return false;
-            }
-
-            AccessoryRuntime.EnsureUidCounter(item.uid + 1);
-            Accessory acc = new Accessory(asset, item.uid, target, slot);
-            acc.RestoreDurability(item.durability);
-            if (item.data != null)
-            {
-                foreach (KeyValuePair<string, string> kv in item.data)
-                {
-                    if (kv.Key != null && kv.Value != null)
-                    {
-                        acc.custom_data[kv.Key] = kv.Value;
-                    }
-                }
-            }
-
-            comp.Place(acc);
-            target.setStatsDirty();
-            VanillaActorState vanillaState = AccessoryUi.CaptureVanillaState(target);
-            AccessoryDispatch.DispatchOnEquip(acc, target);
-            AccessoryAPI.RaiseEquipped(acc);
-            AccessoryUi.RefreshVanillaContainers(target, vanillaState);
-            AccessoryPersistence.Save(target);
-            ModLog.Info("accessory equipped (source=" + source + ", asset=" + asset.id + ", uid=" + acc.uid
-                + ", actor=" + (target.data != null ? target.data.id.ToString() : "?") + ")");
-            return true;
         }
 
         internal static void DropOnDeath(Actor actor, BaseSimObject killer)
@@ -134,13 +78,14 @@ namespace WorldboxAccessories
             for (int i = 0; i < all.Count; i++)
             {
                 Accessory acc = all[i];
-                if (acc.asset == null || !acc.asset.can_drop)
+                // 正在转交的实例仍归来源所有，不能再生成第二份掉落。
+                if (acc.equipping || acc.asset == null || !acc.asset.can_drop || !comp.Owns(acc))
                 {
                     continue;
                 }
 
                 StoredAccessory item = Snapshot(acc);
-                comp.Remove(acc);
+                if (!comp.Remove(acc)) continue;
                 acc.is_equipped = false;
                 acc.wearer = null;
                 changed = true;

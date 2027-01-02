@@ -10,6 +10,8 @@ namespace WorldboxAccessories
         SlotOutOfRange,
         SlotOccupied,
         NoFreeSlot,
-        RepeatLimitReached
+        RepeatLimitReached,
+        SaveLocked,
+        EquipInterrupted
     }
 }

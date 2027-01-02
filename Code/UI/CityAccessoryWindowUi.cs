@@ -484,21 +484,28 @@ namespace WorldboxAccessories
 
                 SortTypes(types);
 
+                // 只统计本次刷新快照，按库存顺序分组，保留空种类的区块。
+                var byType = new Dictionary<string, List<StoredAccessory>>();
+                var counts = new Dictionary<string, int>();
+                foreach (AccessoryTypeAsset type in types)
+                {
+                    byType[type.id] = new List<StoredAccessory>();
+                }
+                foreach (StoredAccessory item in stored)
+                {
+                    AccessoryAsset asset = AccessoryAssetLibrary.instance.get(item.asset_id);
+                    if (string.IsNullOrEmpty(asset?.type) || !byType.TryGetValue(asset.type, out var items)) continue;
+
+                    items.Add(item);
+                    counts.TryGetValue(item.asset_id, out int count);
+                    counts[item.asset_id] = count + 1;
+                }
+
                 float y = 0f;
                 for (int t = 0; t < types.Count; t++)
                 {
                     AccessoryTypeAsset typeAsset = types[t];
-                    List<StoredAccessory> inType = new List<StoredAccessory>();
-                    for (int i = 0; i < stored.Count; i++)
-                    {
-                        AccessoryAsset asset = AccessoryAssetLibrary.instance.get(stored[i].asset_id);
-                        if (asset != null && asset.type == typeAsset.id)
-                        {
-                            inType.Add(stored[i]);
-                        }
-                    }
-
-                    float sectionHeight = BuildSection(typeAsset, inType, stored, y);
+                    float sectionHeight = BuildSection(typeAsset, byType[typeAsset.id], counts, y);
                     y -= sectionHeight + 6f;
                     _totalHeight += sectionHeight + 6f;
                 }
@@ -605,7 +612,7 @@ namespace WorldboxAccessories
             _totalHeight = 0f;
         }
 
-        private float BuildSection(AccessoryTypeAsset typeAsset, List<StoredAccessory> inType, List<StoredAccessory> allStored, float topY)
+        private float BuildSection(AccessoryTypeAsset typeAsset, List<StoredAccessory> inType, Dictionary<string, int> counts, float topY)
         {
             const int columns = 9;
             const float cellSize = 20f;
@@ -708,16 +715,7 @@ namespace WorldboxAccessories
                     continue;
                 }
 
-                int sameCount = 0;
-                for (int j = 0; j < allStored.Count; j++)
-                {
-                    if (allStored[j].asset_id == item.asset_id)
-                    {
-                        sameCount++;
-                    }
-                }
-
-                CreateCell(grid.transform, item, asset, sameCount, typeAsset.id);
+                CreateCell(grid.transform, item, asset, counts[item.asset_id], typeAsset.id);
             }
 
             _sections.Add(section);

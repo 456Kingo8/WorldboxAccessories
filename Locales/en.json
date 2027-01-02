@@ -14,6 +14,8 @@
     "accessory.equip.SlotOccupied": "This accessory slot is occupied",
     "accessory.equip.NoFreeSlot": "No free accessory slots",
     "accessory.equip.RepeatLimitReached": "This unit is already wearing the maximum number of this accessory",
+    "accessory.equip.SaveLocked": "Cannot equip: this unit's accessory save data is read-only",
+    "accessory.equip.EquipInterrupted": "Equip interrupted: the accessory or unit changed",
     "accessory.rarity_common": "Common Accessory",
     "accessory.rarity_rare": "Rare Accessory",
     "accessory.rarity_epic": "Epic Accessory",

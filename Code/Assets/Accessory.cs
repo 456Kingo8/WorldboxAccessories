@@ -32,8 +32,24 @@ namespace WorldboxAccessories
         /// <summary>第三方附加的字符串键值数据；随存档保存。</summary>
         public IDictionary<string, string> custom_data { get; private set; }
 
+        internal Dictionary<string, string> SavedCustomData { get; set; }
+
+        // 调用方可能一直持有同一个字典引用，存图时按内容比较，不能只看键数或 getter 调用。
+        internal bool HasCustomDataChanges()
+        {
+            if (SavedCustomData == null) return custom_data.Count != 0;
+            if (custom_data.Count != SavedCustomData.Count) return true;
+            foreach (var pair in SavedCustomData)
+            {
+                if (!custom_data.TryGetValue(pair.Key, out string value) || value != pair.Value) return true;
+            }
+
+            return false;
+        }
+
         internal double special_last_time;
-        internal bool death_action_fired;
+        internal bool equipping;
+        internal bool unequipping;
 
         private int _durability;
 
@@ -113,8 +129,12 @@ namespace WorldboxAccessories
                 }
             }
 
-            // 默认行为（或回调异常回退）：移除该饰品
-            if (wearer != null)
+            // 未完成佩戴时由外层回滚，不能递归卸下或留下默认已损坏的实例。
+            if (equipping)
+            {
+                is_equipped = false;
+            }
+            else if (wearer != null)
             {
                 wearer.removeAccessory(this);
             }

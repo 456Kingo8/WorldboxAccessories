@@ -24,9 +24,9 @@ namespace WorldboxAccessories
             }
         }
 
-        private static void LogError(string eventName, Accessory acc, Exception e)
+        private static void LogError(string eventName, Accessory acc, Exception e, Actor actor = null)
         {
-            long actorId = acc != null && acc.wearer != null && acc.wearer.data != null ? acc.wearer.data.id : 0L;
+            long actorId = (actor ?? acc?.wearer)?.data?.id ?? 0L;
             string assetId = acc != null && acc.asset != null ? acc.asset.id : "?";
             ModLog.Error("callback " + eventName + " failed (asset=" + assetId + ", uid=" + (acc != null ? acc.uid : 0L) + ", actor=" + actorId + "): " + e);
         }
@@ -165,6 +165,7 @@ namespace WorldboxAccessories
                     continue;
                 }
 
+                float previous = amount;
                 bool allowed;
                 try
                 {
@@ -172,8 +173,16 @@ namespace WorldboxAccessories
                 }
                 catch (Exception e)
                 {
-                    LogError("action_heal", acc, e);
-                    allowed = true;
+                    amount = previous;
+                    LogError("action_heal", acc, e, actor);
+                    continue;
+                }
+
+                if (float.IsNaN(amount) || float.IsInfinity(amount))
+                {
+                    amount = previous;
+                    ModLog.Warning("action_heal 写入非有限值，已撤销该次修改 (asset=" + acc.asset.id
+                        + ", uid=" + acc.uid + ", actor=" + (actor.data?.id ?? 0L) + ")");
                 }
 
                 if (!allowed)
@@ -183,22 +192,6 @@ namespace WorldboxAccessories
             }
 
             return true;
-        }
-
-        /// <summary>死亡事件开始：重置每个饰品实例的“本次死亡已触发”标记。</summary>
-        internal static void BeginDeathEvent(Actor actor)
-        {
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp == null)
-            {
-                return;
-            }
-
-            List<Accessory> all = comp.AllAccessories();
-            for (int i = 0; i < all.Count; i++)
-            {
-                all[i].death_action_fired = false;
-            }
         }
 
         /// <summary>返回 true 放行死亡；false 免疫此次死亡。</summary>
@@ -245,25 +238,20 @@ namespace WorldboxAccessories
             return true;
         }
 
-        internal static void DispatchDeath(Actor actor)
+        internal static void DispatchDeath(AccessoryComponent comp)
         {
-            AccessoryComponent comp = AccessoryRuntime.GetComponent(actor);
-            if (comp == null)
-            {
-                return;
-            }
-
+            Actor actor = comp.actor;
             List<Accessory> list = comp.GetEventList(AccessoryEvent.Death);
             for (int i = 0; i < list.Count; i++)
             {
                 Accessory acc = list[i];
-                if (!acc.is_equipped || acc.asset == null || acc.death_action_fired)
+                // 临时转交件还不属于该人物；之前的回调也可能卸下后面的件。
+                if (acc.equipping || acc.asset == null || !comp.Owns(acc))
                 {
                     continue;
                 }
 
                 AccessoryDeathAction action = acc.asset.action_death;
-                acc.death_action_fired = true;
                 if (action == null)
                 {
                     continue;
@@ -363,12 +351,12 @@ namespace WorldboxAccessories
             }
 
             double now = World.world.getCurWorldTime();
-            if (comp.last_tick_time >= 0 && now - comp.last_tick_time < 1.0)
-            {
-                return;
-            }
+            // 不同加法顺序会让同一到期点相差几个 double 末位。组件和单件共用同一判定边界。
+            double cutoff = now + Math.Abs(now) * 1e-15d;
+            if (cutoff < comp.next_periodic_time) return;
 
-            comp.last_tick_time = now;
+            // 提前唤醒最先到期的实例。间隔是可直接修改的公开字段，长周期仍每秒重查配置。
+            comp.next_periodic_time = now + 1d;
 
             List<Accessory> list = comp.GetEventList(AccessoryEvent.SpecialEffect);
             for (int i = 0; i < list.Count; i++)
@@ -381,21 +369,22 @@ namespace WorldboxAccessories
 
                 AccessoryAsset asset = acc.asset;
                 AccessorySpecialEffectAction action = asset.action_special_effect;
-                if (action == null || asset.special_effect_interval <= 0f)
+                double interval = asset.special_effect_interval;
+                if (action == null || !(interval > 0d)) continue;
+
+                double due = acc.special_last_time + interval;
+                if (cutoff < due || now <= acc.special_last_time)
                 {
+                    comp.next_periodic_time = Math.Min(comp.next_periodic_time, due);
                     continue;
                 }
 
-                double elapsed = World.world.getWorldTimeElapsedSince(acc.special_last_time);
-                if (elapsed < asset.special_effect_interval)
-                {
-                    continue;
-                }
-
-                acc.special_last_time = now;
-
+                // 从原到期点按整期推进；用同一边界计算跨期数，避免取余误差把本期留到下一帧。
+                double skipped = Math.Floor((cutoff - due) / interval);
+                acc.special_last_time = due + skipped * interval;
+                comp.next_periodic_time = Math.Min(comp.next_periodic_time, acc.special_last_time + interval);
                 float chance = asset.special_effect_chance;
-                if (chance < 1f && (chance <= 0f || !Randy.randomChance(chance)))
+                if (!(chance > 0f) || (chance < 1f && !Randy.randomChance(chance)))
                 {
                     continue;
                 }

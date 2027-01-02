@@ -7,7 +7,7 @@
     <OutputType>Library</OutputType>
     <AssemblyName>WorldboxAccessories</AssemblyName>
     <RootNamespace>WorldboxAccessories</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- 本仓库为 SHA-256 对象格式，SourceLink 仅接受 SHA-1 提交号，关闭相关查询 -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>

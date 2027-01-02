@@ -39,66 +39,24 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>
-    /// 死亡前（最低优先级，可免疫死亡）+ 死亡后回调。
-    /// 与原版 trait 的 action_death 同一调用点：Actor.checkCallbacksOnDeath。
-    /// </summary>
+    /// <summary>这里只拦截濒死反应。原版稍后才判死，获救时不会进入死亡提交分支。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.checkCallbacksOnDeath))]
     internal static class ActorCheckCallbacksOnDeathPatch
     {
-        [ThreadStatic]
-        private static HashSet<long> _immuneActors;
-
         [HarmonyPrefix]
         [HarmonyPriority(Priority.Low)]
         private static bool Prefix(Actor __instance)
         {
-            if (__instance == null)
+            if (__instance == null || AccessoryDispatch.DispatchBeforeDeath(__instance))
             {
                 return true;
             }
 
-            AccessoryDispatch.BeginDeathEvent(__instance);
-            if (AccessoryDispatch.DispatchBeforeDeath(__instance))
-            {
-                if (_immuneActors != null)
-                {
-                    _immuneActors.Remove(__instance.data.id);
-                }
-
-                return true;
-            }
-
-            // 免疫此次死亡：存活且生命值至少修正为 1
             if (__instance.getHealth() <= 0)
             {
                 __instance.setHealth(1, true);
             }
-
-            if (_immuneActors == null)
-            {
-                _immuneActors = new HashSet<long>();
-            }
-
-            _immuneActors.Add(__instance.data.id);
             return false;
-        }
-
-        [HarmonyPostfix]
-        private static void Postfix(Actor __instance)
-        {
-            if (__instance == null)
-            {
-                return;
-            }
-
-            long id = __instance.data.id;
-            if (_immuneActors != null && _immuneActors.Remove(id))
-            {
-                return;
-            }
-
-            AccessoryDispatch.DispatchDeath(__instance);
         }
     }
 
@@ -145,8 +103,9 @@ namespace WorldboxAccessories
                 return false;
             }
 
-            int adjusted = (int)amount;
-            __0 = adjusted < 0 ? 0 : adjusted;
+            // 先限制加法范围，再截断小数。float 无法精确表示 int.MaxValue。
+            int limit = int.MaxValue - Math.Max(0, __instance.getHealth());
+            __0 = amount <= 0f ? 0 : (double)amount >= limit ? limit : (int)amount;
             return true;
         }
     }
@@ -206,8 +165,8 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>击杀后回调：佩戴者为击杀者，目标死亡结算完成时调用。</summary>
-    [HarmonyPatch(typeof (Actor), nameof(Actor.newKillAction))]
+    /// <summary>击杀者获得击杀奖励后通知；常规战死时早于死者进入 die。</summary>
+    [HarmonyPatch(typeof(Actor), nameof(Actor.newKillAction))]
     internal static class ActorNewKillActionPatch
     {
         [HarmonyPostfix]
@@ -221,9 +180,6 @@ namespace WorldboxAccessories
             AccessoryDispatch.DispatchKill(__instance, pDeadUnit, __instance.current_tile);
         }
     }
-
-    // 周期效果改在 Actor.updateAge（每 tick 对所有生物调用，主线程）触发：
-    // 原版 u7_checkAugmentationEffects 只会对拥有原版周期特质的生物执行，无特质生物不会调用。
 
     /// <summary>生物释放：清理佩戴者组件。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.Dispose))]
@@ -265,65 +221,118 @@ namespace WorldboxAccessories
     [HarmonyPatch(typeof(Actor), nameof(Actor.updateStats))]
     internal static class ActorUpdateStatsPatch
     {
-        private static readonly MethodInfo InjectMethod = typeof(AccessoryStatInjector).GetMethod(
-            "Apply",
-            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            List<CodeInstruction> codes = new List<CodeInstruction>(instructions);
-            for (int i = 0; i + 2 < codes.Count; i++)
+            var codes = new List<CodeInstruction>(instructions);
+            MethodInfo apply = AccessTools.Method(typeof(AccessoryStatInjector), nameof(AccessoryStatInjector.Apply));
+            MethodInfo hasStatus = AccessTools.Method(typeof(BaseSimObject), "hasStatus", new[] { typeof(string) });
+            // 0.51.2 有两处 possessed 检查；特质合并后接条件跳转，后面的状态缓存写入不能替代它。
+            for (int i = 0; apply != null && hasStatus != null && i + 4 < codes.Count; i++)
             {
-                if (codes[i].opcode == OpCodes.Ldarg_0
-                    && codes[i + 1].opcode == OpCodes.Ldarg_0
-                    && codes[i + 2].opcode == OpCodes.Ldstr
-                    && (codes[i + 2].operand as string) == "possessed")
-                {
-                    codes.Insert(i, new CodeInstruction(OpCodes.Ldarg_0));
-                    codes.Insert(i + 1, new CodeInstruction(OpCodes.Call, InjectMethod));
-                    break;
-                }
+                if (codes[i].opcode != OpCodes.Ldarg_0 || codes[i + 1].opcode != OpCodes.Ldarg_0
+                    || codes[i + 2].opcode != OpCodes.Ldstr || (codes[i + 2].operand as string) != "possessed"
+                    || !codes[i + 3].Calls(hasStatus)
+                    || (codes[i + 4].opcode != OpCodes.Brfalse_S && codes[i + 4].opcode != OpCodes.Brfalse)) continue;
+
+                // 特质枚举后的 leave 指向此处，注入后仍须从加成逻辑开始执行。
+                var loadActor = new CodeInstruction(OpCodes.Ldarg_0);
+                codes[i].MoveLabelsTo(loadActor);
+                codes.Insert(i, loadActor);
+                codes.Insert(i + 1, new CodeInstruction(OpCodes.Call, apply));
+                ModLog.Info("Actor.updateStats: 已在特质合并后注入饰品 base_stats，指令索引 " + i);
+                return codes;
             }
 
+            ModLog.Warning("Actor.updateStats: 未找到特质合并后的注入点，饰品 base_stats 不会生效，请检查游戏版本及其他补丁。");
             return codes;
         }
     }
 
-    /// <summary>
-    /// 死亡掉落：Actor.die 前捕获击杀者（原版 die 可能在内部清空 attackedBy），
-    /// die 完成后触发饰品掉落处理（击杀者优先佩戴 → 城市饰品仓库 → 丢弃）。
-    /// </summary>
+    /// <summary>仅在 die 首次提交死亡时通知，原版正常返回后再转交饰品。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.die))]
     internal static class ActorDieDropPatch
     {
-        private static readonly Dictionary<Actor, BaseSimObject> _killers = new Dictionary<Actor, BaseSimObject>();
-
         [HarmonyPrefix]
-        private static void Prefix(Actor __instance)
+        private static void Prefix(Actor __instance, out AccessoryComponent __state)
         {
-            if (__instance != null)
+            __state = null;
+            if (__instance?.data == null || !__instance.isAlive()) return;
+
+            AccessoryComponent comp = AccessoryRuntime.GetComponent(__instance);
+            if (comp == null || comp.death != null) return;
+
+            // die 内可能清空 attackedBy。只有最外层调用持有转交和清理权限。
+            comp.death = new AccessoryComponent.DeathContext
             {
-                _killers[__instance] = __instance.attackedBy;
+                actorId = __instance.data.id,
+                killer = __instance.attackedBy
+            };
+            __state = comp;
+        }
+
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = new List<CodeInstruction>(instructions);
+            MethodInfo alive = typeof(NanoObject).GetMethod(nameof(NanoObject.isAlive), Type.EmptyTypes);
+            MethodInfo setAlive = typeof(NanoObject).GetMethod(nameof(NanoObject.setAlive), new[] { typeof(bool) });
+            int match = -1;
+            // 0.51.2 的调用目标是 NanoObject 的虚方法。已死对象会直接跳过整个分支。
+            for (int i = 0; alive != null && setAlive != null && i + 5 < codes.Count; i++)
+            {
+                if (codes[i].opcode != OpCodes.Ldarg_0 || !codes[i + 1].Calls(alive)
+                    || (codes[i + 2].opcode != OpCodes.Brfalse && codes[i + 2].opcode != OpCodes.Brfalse_S)
+                    || codes[i + 3].opcode != OpCodes.Ldarg_0 || !codes[i + 4].LoadsConstant(0L)
+                    || !codes[i + 5].Calls(setAlive)) continue;
+
+                if (match >= 0)
+                {
+                    match = -1;
+                    break;
+                }
+                match = i;
             }
+
+            if (match < 0)
+            {
+                ModLog.Warning("Actor.die: 无法唯一定位活体分支的 setAlive(false)，已停用饰品死亡通知与掉落，请检查游戏版本及其他补丁。");
+                return codes;
+            }
+
+            // 原版短跳转跨 123 字节，插入 6 字节后会越界。保留原跳转目标，不移动后续标签。
+            codes[match + 2].opcode = OpCodes.Brfalse;
+            codes.Insert(match + 6, new CodeInstruction(OpCodes.Ldarg_0));
+            codes.Insert(match + 7, new CodeInstruction(OpCodes.Call,
+                typeof(ActorDieDropPatch).GetMethod(nameof(ConfirmDeath), BindingFlags.Static | BindingFlags.NonPublic)));
+            return codes;
+        }
+
+        private static void ConfirmDeath(Actor actor)
+        {
+            AccessoryComponent comp = AccessoryRuntime.GetComponentRaw(actor, false);
+            var death = comp?.death;
+            if (death == null || death.confirmed || actor.data?.id != death.actorId || actor.isAlive()) return;
+
+            death.confirmed = true;
+            AccessoryDispatch.DispatchDeath(comp);
         }
 
         [HarmonyPostfix]
-        private static void Postfix(Actor __instance)
+        private static void Postfix(Actor __instance, AccessoryComponent __state)
         {
-            if (__instance == null)
-            {
-                return;
-            }
+            var death = __state?.death;
+            if (death == null || !death.confirmed || __instance.data?.id != death.actorId || __instance.isAlive()
+                || !ReferenceEquals(AccessoryRuntime.GetComponentRaw(__instance, false), __state)) return;
 
-            BaseSimObject killer;
-            if (!_killers.TryGetValue(__instance, out killer))
-            {
-                killer = null;
-            }
+            AccessoryDropService.DropOnDeath(__instance, death.killer);
+        }
 
-            _killers.Remove(__instance);
-            AccessoryDropService.DropOnDeath(__instance, killer);
+        [HarmonyFinalizer]
+        private static void Finalizer(AccessoryComponent __state)
+        {
+            // 原方法异常退出时后缀不执行，也要释放攻击者引用，不吞掉原异常。
+            if (__state != null) __state.death = null;
         }
     }
 
@@ -356,6 +365,17 @@ namespace WorldboxAccessories
         }
     }
 
+    // 此时原版已完成存档转换和清图，城市与人物列表尚未被逐项加载、清空。
+    [HarmonyPatch(typeof(SaveManager), nameof(SaveManager.loadCities))]
+    internal static class AccessoryLoadCitiesPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(SavedMap ___data)
+        {
+            AccessoryUidMigration.Prepare(___data);
+        }
+    }
+
     /// <summary>生物创建后尝试恢复饰品数据。</summary>
     [HarmonyPatch(typeof(Actor), nameof(Actor.create))]
     internal static class ActorCreatePatch
@@ -370,18 +390,24 @@ namespace WorldboxAccessories
         }
     }
 
-    /// <summary>生物更新节拍：周期效果触发与饰品掉落物拾取。</summary>
-    [HarmonyPatch(typeof(Actor), nameof(Actor.updateAge))]
-    internal static class ActorUpdateAgePatch
+    // SavedMap.create 在此方法返回后才收集 ActorData。
+    [HarmonyPatch(typeof(Actor), nameof(Actor.prepareForSave))]
+    internal static class ActorPrepareForSavePatch
     {
         [HarmonyPostfix]
         private static void Postfix(Actor __instance)
         {
-            if (__instance == null)
-            {
-                return;
-            }
+            AccessoryPersistence.FlushCustomData(__instance);
+        }
+    }
 
+    // 0.51.2 的 updateAge 只在跨年时调用；计时任务在非暂停的串行 Post 阶段逐人物执行。
+    [HarmonyPatch(typeof(Actor), nameof(Actor.u8_checkUpdateTimers))]
+    internal static class ActorUpdateTimersPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Actor __instance)
+        {
             AccessoryDispatch.DispatchPeriodic(__instance);
         }
     }
@@ -404,6 +430,7 @@ namespace WorldboxAccessories
         [HarmonyPostfix]
         private static void Postfix()
         {
+            AccessoryRuntime.ClearUidReservations();
             AccessoryPersistence.OnWorldCleared();
             CityAccessoryStorage.OnWorldCleared();
         }
